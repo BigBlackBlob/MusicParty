@@ -16,6 +16,7 @@ import (
 
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/config"
 	accountdomain "github.com/BigBlackBlob/MusicParty/backend-go/internal/domain/account"
+	mediasource "github.com/BigBlackBlob/MusicParty/backend-go/internal/domain/media"
 	roomdomain "github.com/BigBlackBlob/MusicParty/backend-go/internal/domain/room"
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/httpapi"
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/media"
@@ -89,7 +90,7 @@ func run() error {
 	qqService.UpdateCredential(qqCookie)
 	services := []platform.Service{
 		netease.New(platformClient, cfg.Platforms.Netease.BaseURL, neteaseCookie, cfg.Platforms.Netease.Quality),
-		bilibili.New(platformClient, cfg.Platforms.Bilibili.BaseURL, bilibiliCookie),
+		bilibili.New(platformClient, cfg.Platforms.Bilibili.BaseURL, bilibiliCookie, cfg.Platforms.Bilibili.VideoMaxHeight),
 		youtube.New(platformClient, cfg.Platforms.YouTube.Enabled, cfg.Platforms.YouTube.APIKey, cfg.Platforms.YouTube.MaxResults, cfg.Platforms.YouTube.YTDLPPath),
 		soundcloudService,
 		qqService,
@@ -106,6 +107,7 @@ func run() error {
 	var transcoder *media.Transcoder
 	var mediaCache *media.Cache
 	var soundCloudCache *media.Cache
+	var videoCache *media.Cache
 	var webSocketAPI *httpapi.WebSocketAPI
 	var realtimeManager *realtime.Manager
 	var socketHub *wsruntime.Hub
@@ -181,8 +183,25 @@ func run() error {
 			return fmt.Errorf("initialize SoundCloud cache: %w", sizeErr)
 		}
 		defer soundCloudCache.Close()
+		videoBytes, videoSizeErr := media.ParseByteSize(cfg.Cache.VideoMaxSize)
+		if videoSizeErr != nil {
+			return fmt.Errorf("parse video cache size: %w", videoSizeErr)
+		}
+		videoCache, sizeErr = media.NewCache("cached_media_video", videoBytes, proxyClient,
+			max(1, cfg.Performance.BilibiliDownloadConcurrency), cfg.Performance.DownloadMaxQueuedTasks,
+			cfg.Performance.DownloadMaxRetries, cfg.Performance.DownloadRetryInitialDelay, media.CacheOptions{
+				ReservationBytes: cfg.Performance.DownloadReservationBytes, MaxFileBytes: cfg.Performance.DownloadMaxFileBytes,
+				TaskTTL: cfg.Performance.DownloadTaskTTL, RetryMaxDelay: cfg.Performance.DownloadRetryMaxDelay,
+				EntryTTL: cfg.Cache.VideoEntryTTL, Ephemeral: true,
+				PlatformLimits: map[string]int{"bilibili-video": max(1, cfg.Performance.BilibiliDownloadConcurrency)},
+			})
+		if sizeErr != nil {
+			return fmt.Errorf("initialize video cache: %w", sizeErr)
+		}
+		defer videoCache.Close()
 		mediaAPI = httpapi.NewMediaAPI(cfg, accountService, databaseStore, library, platformAPI, proxyClient, mediaCache)
 		mediaAPI.SetSoundCloudCache(soundCloudCache)
+		mediaAPI.SetVideoCache(videoCache)
 		// SoundCloud audio may only be cached for the session that requested
 		// it, so it is kept in its own short-lived cache.
 		platformAPI.SetSoundCloudCache(soundCloudCache)
@@ -237,6 +256,7 @@ func run() error {
 					return
 				case <-ticker.C:
 					soundCloudCache.SweepExpired()
+					videoCache.SweepExpired()
 				}
 			}
 		}()
@@ -245,6 +265,9 @@ func run() error {
 		realtimeManager = realtime.NewManager(databaseStore, cfg.Performance.RoomCommandQueueCapacity, cfg.Performance.RoomCommandQueueTimeout, cfg.Player.RoomEvictionIdle, socketHub, realtime.QueueLimits{MaxSize: cfg.Queue.MaxSize, MaxUserSongs: cfg.Queue.MaxUserSongs, HistorySize: cfg.Queue.HistorySize})
 		realtimeManager.SetPreResolver(func(ctx context.Context, music storesqlite.Music) {
 			platformAPI.PreResolveMedia(ctx, platform.Music{ID: music.ID, Name: music.Name, Artists: music.Artists, Duration: music.Duration, Platform: music.Platform, CoverURL: music.CoverURL}, mediaCache)
+			if music.Platform == "bilibili" && music.PreferredStream == mediasource.PreferredStreamVideo {
+				platformAPI.PreResolveBilibiliVideo(ctx, music.ID, videoCache)
+			}
 		})
 		realtimeManager.SetYouTubeCache(func(id string) bool {
 			return platformAPI.YouTubeCached(id, mediaCache)

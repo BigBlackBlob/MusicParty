@@ -19,30 +19,86 @@ import (
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/platform"
 )
 
-type Service struct {
-	client       *platform.Client
-	baseURL      string
-	credentialMu sync.RWMutex
-	cookie       string
-	now          func() time.Time
-	mu           sync.Mutex
-	mixin        string
-	mixinAt      time.Time
+const (
+	// defaultMaxVideoHeight caps proxied Bilibili DASH video tracks at 720p by
+	// default. Bilibili ignores qn for logged-in DASH requests and serves 1080p60
+	// streams that can exceed 100 MB, saturating overseas VPS bandwidth when
+	// multiple room members watch together.
+	defaultMaxVideoHeight = 720
+
+	playURLCacheTTL      = 5 * time.Minute
+	playURLCacheCapacity = 128
+	playURLResolveLimit  = 15 * time.Second
+)
+
+type playURLCacheEntry struct {
+	play      playURLResponse
+	expiresAt time.Time
 }
 
-func New(client *platform.Client, baseURL, cookie string) *Service {
-	return &Service{client: client, baseURL: strings.TrimRight(baseURL, "/"), cookie: cookie, now: time.Now}
+type playURLFlight struct {
+	done       chan struct{}
+	play       playURLResponse
+	err        error
+	generation uint64
+}
+
+type Service struct {
+	client         *platform.Client
+	baseURL        string
+	maxVideoHeight int
+	credentialMu   sync.RWMutex
+	cookie         string
+	generation     uint64
+	now            func() time.Time
+	mu             sync.Mutex
+	mixin          string
+	mixinAt        time.Time
+	playMu         sync.Mutex
+	playURLs       map[string]playURLCacheEntry
+	playFlights    map[string]*playURLFlight
+}
+
+func New(client *platform.Client, baseURL, cookie string, maxVideoHeight ...int) *Service {
+	limit := defaultMaxVideoHeight
+	if len(maxVideoHeight) > 0 {
+		limit = max(0, maxVideoHeight[0])
+	}
+	return &Service{
+		client:         client,
+		baseURL:        strings.TrimRight(baseURL, "/"),
+		maxVideoHeight: limit,
+		cookie:         cookie,
+		now:            time.Now,
+		playURLs:       make(map[string]playURLCacheEntry),
+		playFlights:    make(map[string]*playURLFlight),
+	}
 }
 func (*Service) Name() string    { return "bilibili" }
 func (*Service) Available() bool { return true }
 func (s *Service) UpdateCredential(value string) {
 	s.credentialMu.Lock()
 	s.cookie = value
+	s.generation++
 	s.credentialMu.Unlock()
 	s.mu.Lock()
 	s.mixin = ""
 	s.mixinAt = time.Time{}
 	s.mu.Unlock()
+	s.playMu.Lock()
+	s.playURLs = make(map[string]playURLCacheEntry)
+	s.playFlights = make(map[string]*playURLFlight)
+	s.playMu.Unlock()
+}
+func (s *Service) InvalidateStream(bvid string) {
+	s.playMu.Lock()
+	delete(s.playURLs, bvid)
+	s.playMu.Unlock()
+}
+func (s *Service) credentialGeneration() uint64 {
+	s.credentialMu.RLock()
+	defer s.credentialMu.RUnlock()
+	return s.generation
 }
 func (s *Service) credential() string {
 	s.credentialMu.RLock()
@@ -359,7 +415,7 @@ func (*Service) AlbumSongs(context.Context, string) ([]platform.Music, error) {
 	return []platform.Music{}, nil
 }
 func (s *Service) StreamURL(ctx context.Context, bvid string) (string, error) {
-	play, err := s.fetchPlayURL(ctx, bvid)
+	play, err := s.cachedPlayURL(ctx, bvid)
 	if err != nil {
 		return "", err
 	}
@@ -378,11 +434,11 @@ func (s *Service) StreamURL(ctx context.Context, bvid string) (string, error) {
 // handed to the browser directly: Bilibili rejects requests without a
 // matching Referer.
 func (s *Service) VideoStreamURL(ctx context.Context, bvid string) (string, error) {
-	play, err := s.fetchPlayURL(ctx, bvid)
+	play, err := s.cachedPlayURL(ctx, bvid)
 	if err != nil {
 		return "", err
 	}
-	if track, ok := selectVideoTrack(play.Data.Dash.Video); ok {
+	if track, ok := selectVideoTrack(play.Data.Dash.Video, s.maxVideoHeight); ok {
 		return track, nil
 	}
 	// Older uploads still ship a combined MP4 rendition, where the same URL
@@ -396,10 +452,11 @@ func (s *Service) VideoStreamURL(ctx context.Context, bvid string) (string, erro
 // dashTrack is one DASH rendition. Bilibili labels every rendition with a
 // codec identifier, and only AVC plays in every browser.
 type dashTrack struct {
-	BaseURL string `json:"baseUrl"`
-	CodecID int    `json:"codecid"`
-	Width   int    `json:"width"`
-	Height  int    `json:"height"`
+	BaseURL   string `json:"baseUrl"`
+	CodecID   int    `json:"codecid"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	Bandwidth int    `json:"bandwidth"`
 }
 
 // codecAVC is the H.264 codec identifier. AV1 and HEVC are still refused by
@@ -407,37 +464,105 @@ type dashTrack struct {
 // AVC rendition exists.
 const codecAVC = 7
 
+// trackShortEdge returns the smaller dimension of a video rendition so both
+// landscape (1280x720) and portrait (720x1280) tracks are compared against the
+// same quality cap.
+func trackShortEdge(track dashTrack) int {
+	if track.Width > 0 && track.Height > 0 {
+		return min(track.Width, track.Height)
+	}
+	return track.Height
+}
+
 // selectVideoTrack picks the rendition a browser can actually play. AVC wins
 // over the newer codecs, because a high-resolution HEVC stream would leave
-// the browser without any picture at all. Among equally playable codecs the
-// largest picture wins.
-func selectVideoTrack(tracks []dashTrack) (string, bool) {
-	best := ""
-	bestCodec := 0
-	bestPixels := 0
+// the browser without any picture at all.
+//
+// When maxHeight > 0, the largest rendition whose short edge fits within
+// maxHeight is chosen (breaking ties in favor of lower bandwidth so 720p30
+// beats 720p60). If every rendition exceeds maxHeight, the smallest one is
+// returned so playback still works without jumping to 4K.
+func selectVideoTrack(tracks []dashTrack, maxHeight int) (string, bool) {
+	hasAVC := false
+	for _, track := range tracks {
+		if track.BaseURL != "" && track.CodecID == codecAVC {
+			hasAVC = true
+			break
+		}
+	}
+	var candidates []dashTrack
 	for _, track := range tracks {
 		if track.BaseURL == "" {
 			continue
 		}
-		codec := track.CodecID
-		pixels := track.Width * track.Height
-		if best == "" {
-			best, bestCodec, bestPixels = track.BaseURL, codec, pixels
+		if hasAVC && track.CodecID != codecAVC {
 			continue
 		}
-		if codec != bestCodec {
-			// Only AVC displaces another codec. A non-AVC rendition never
-			// replaces an AVC one, whatever its resolution.
-			if codec == codecAVC && bestCodec != codecAVC {
-				best, bestCodec, bestPixels = track.BaseURL, codec, pixels
-			}
-			continue
+		candidates = append(candidates, track)
+	}
+	if len(candidates) == 0 {
+		return "", false
+	}
+	if maxHeight > 0 {
+		if best, ok := pickBestWithinCap(candidates, maxHeight); ok {
+			return best, true
 		}
-		if pixels > bestPixels {
-			best, bestPixels = track.BaseURL, pixels
+		if best, ok := pickSmallestKnown(candidates); ok {
+			return best, true
+		}
+		return candidates[0].BaseURL, true
+	}
+	best := candidates[0]
+	for _, track := range candidates[1:] {
+		if betterHighRes(track, best) {
+			best = track
 		}
 	}
-	return best, best != ""
+	return best.BaseURL, true
+}
+
+func pickBestWithinCap(tracks []dashTrack, maxHeight int) (string, bool) {
+	var best dashTrack
+	found := false
+	for _, track := range tracks {
+		edge := trackShortEdge(track)
+		if edge <= 0 || edge > maxHeight {
+			continue
+		}
+		if !found || betterHighRes(track, best) {
+			best, found = track, true
+		}
+	}
+	return best.BaseURL, found
+}
+
+func pickSmallestKnown(tracks []dashTrack) (string, bool) {
+	var best dashTrack
+	found := false
+	for _, track := range tracks {
+		pixels := track.Width * track.Height
+		if pixels <= 0 {
+			continue
+		}
+		if !found {
+			best, found = track, true
+			continue
+		}
+		bestPixels := best.Width * best.Height
+		if pixels < bestPixels || (pixels == bestPixels && track.Bandwidth > 0 && best.Bandwidth > 0 && track.Bandwidth < best.Bandwidth) {
+			best = track
+		}
+	}
+	return best.BaseURL, found
+}
+
+func betterHighRes(candidate, current dashTrack) bool {
+	candPixels := candidate.Width * candidate.Height
+	currPixels := current.Width * current.Height
+	if candPixels != currPixels {
+		return candPixels > currPixels
+	}
+	return candidate.Bandwidth > 0 && current.Bandwidth > 0 && candidate.Bandwidth < current.Bandwidth
 }
 
 // playURLResponse holds the parts of the playurl payload that both the audio
@@ -453,6 +578,64 @@ type playURLResponse struct {
 			URL string `json:"url"`
 		} `json:"durl"`
 	} `json:"data"`
+}
+
+func (s *Service) cachedPlayURL(ctx context.Context, bvid string) (playURLResponse, error) {
+	now := s.now()
+	s.playMu.Lock()
+	if entry, ok := s.playURLs[bvid]; ok {
+		if now.Before(entry.expiresAt) {
+			s.playMu.Unlock()
+			return entry.play, nil
+		}
+		delete(s.playURLs, bvid)
+	}
+	if flight, ok := s.playFlights[bvid]; ok {
+		s.playMu.Unlock()
+		return awaitPlayURLFlight(ctx, flight)
+	}
+	flight := &playURLFlight{done: make(chan struct{}), generation: s.credentialGeneration()}
+	s.playFlights[bvid] = flight
+	s.playMu.Unlock()
+
+	go s.completePlayURLFlight(flight, bvid, ctx)
+	return awaitPlayURLFlight(ctx, flight)
+}
+
+func (s *Service) completePlayURLFlight(flight *playURLFlight, bvid string, ctx context.Context) {
+	resolveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), playURLResolveLimit)
+	defer cancel()
+	play, err := s.fetchPlayURL(resolveCtx, bvid)
+	generation := s.credentialGeneration()
+	s.playMu.Lock()
+	if err == nil && flight.generation == generation {
+		if len(s.playURLs) >= playURLCacheCapacity {
+			var oldestID string
+			var oldest time.Time
+			for id, entry := range s.playURLs {
+				if oldestID == "" || entry.expiresAt.Before(oldest) {
+					oldestID, oldest = id, entry.expiresAt
+				}
+			}
+			delete(s.playURLs, oldestID)
+		}
+		s.playURLs[bvid] = playURLCacheEntry{play: play, expiresAt: s.now().Add(playURLCacheTTL)}
+	}
+	flight.play, flight.err = play, err
+	if s.playFlights[bvid] == flight {
+		delete(s.playFlights, bvid)
+	}
+	close(flight.done)
+	s.playMu.Unlock()
+}
+
+func awaitPlayURLFlight(ctx context.Context, flight *playURLFlight) (playURLResponse, error) {
+	select {
+	case <-flight.done:
+		return flight.play, flight.err
+	case <-ctx.Done():
+		return playURLResponse{}, ctx.Err()
+	}
 }
 
 // fetchPlayURL resolves the stream locations for a video. The DASH payload

@@ -214,6 +214,32 @@ func (api *PlatformAPI) PreResolveMedia(ctx context.Context, music platform.Musi
 	}
 }
 
+// PreResolveBilibiliVideo warms the short-lived video cache for an upcoming
+// Bilibili track queued with video intent so room members hit disk instead of
+// contending on Bilibili's CDN when playback starts.
+func (api *PlatformAPI) PreResolveBilibiliVideo(ctx context.Context, bvid string, cache *media.Cache) {
+	if cache == nil || bvid == "" {
+		return
+	}
+	service, ok := api.Service("bilibili")
+	if !ok {
+		return
+	}
+	resolver, ok := service.(platform.VideoStreamResolver)
+	if !ok {
+		return
+	}
+	cacheKey := "bilibili-video:" + bvid
+	if cache.Has(cacheKey) || cache.IsInflight(cacheKey) {
+		return
+	}
+	target, err := resolver.VideoStreamURL(ctx, bvid)
+	if err != nil || target == "" {
+		return
+	}
+	_ = cache.Submit(cacheKey, target, bilibiliVideoHeaders(bvid))
+}
+
 // YouTubeCached checks the same completed-file key used by the stream route.
 func (api *PlatformAPI) YouTubeCached(videoID string, cache *media.Cache) bool {
 	if cache == nil {

@@ -59,6 +59,7 @@ services:
       
       # [可选迁移] 平台凭证。新版建议在设置页保存到数据库持久化配置。
       - BILIBILI_SESSDATA=""         # B站 SESSDATA
+      - BILIBILI_VIDEO_MAX_HEIGHT=720 # B站一起看视频画质上限（短边像素，0 为不限）
       - NETEASE_COOKIE=""            # 网易云 Cookie
       - NETEASE_QUALITY=exhigh       # 网易云音质 (standard, higher, exhigh, lossless, hires)
       # [可选] YouTube 搜索/点歌；需要 YouTube Data API Key，镜像内默认提供 yt-dlp
@@ -88,6 +89,8 @@ services:
       - PLAYLIST_IMPORT_LIMIT=100    # 导入歌单时的最大歌曲数限制
       - CHAT_HISTORY_LIMIT=1000      # 聊天历史记录保留数量
       - CACHE_MAX_SIZE=1GB           # 本地音乐缓存上限 (例如 512MB, 1GB, 2GB)
+      - VIDEO_CACHE_MAX_SIZE=512MB   # 视频临时缓存上限（独立于音频缓存，重启清空）
+      - VIDEO_CACHE_ENTRY_TTL_MS=1800000 # 视频临时缓存保留时间（毫秒，默认 30 分钟）
       - DOWNLOAD_MAX_QUEUED_TASKS=100 # YouTube/远程缓存下载最大排队数
       - DOWNLOAD_TASK_TTL_MS=1800000 # 失败或长期挂起下载任务保留时间
       - COVER_COLOR_CACHE_SIZE=256   # 封面取色 URL 结果缓存数量

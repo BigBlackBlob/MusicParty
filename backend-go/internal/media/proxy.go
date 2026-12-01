@@ -14,7 +14,11 @@ func (p Proxy) Serve(w http.ResponseWriter, r *http.Request, upstreamURL string,
 }
 
 func (p Proxy) ServeWithStatus(w http.ResponseWriter, r *http.Request, upstreamURL string, headers http.Header) (int, error) {
-	request, err := http.NewRequestWithContext(r.Context(), http.MethodGet, upstreamURL, nil)
+	method := http.MethodGet
+	if r.Method == http.MethodHead {
+		method = http.MethodHead
+	}
+	request, err := http.NewRequestWithContext(r.Context(), method, upstreamURL, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -57,6 +61,9 @@ func (p Proxy) ServeWithStatus(w http.ResponseWriter, r *http.Request, upstreamU
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges")
 	w.WriteHeader(response.StatusCode)
+	if r.Method == http.MethodHead {
+		return response.StatusCode, nil
+	}
 	_, err = io.Copy(w, response.Body)
 	return response.StatusCode, err
 }

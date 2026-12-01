@@ -95,8 +95,9 @@ type Netease struct {
 }
 
 type Bilibili struct {
-	BaseURL  string
-	Sessdata string
+	BaseURL        string
+	Sessdata       string
+	VideoMaxHeight int
 }
 
 type YouTube struct {
@@ -160,6 +161,12 @@ type Cache struct {
 	// playable. SoundCloud only permits caching audio for the session that
 	// requested it, so the entries must expire on their own.
 	SoundCloudEntryTTL time.Duration
+	// VideoMaxSize bounds the short-lived ephemeral cache for proxied video
+	// renditions (such as Bilibili DASH video tracks) so multi-viewer rooms
+	// fetch once without evicting cached audio tracks.
+	VideoMaxSize string
+	// VideoEntryTTL bounds how long a cached video rendition stays on disk.
+	VideoEntryTTL time.Duration
 }
 
 type Performance struct {
@@ -263,7 +270,11 @@ func Load(lookup LookupEnv) (Config, error) {
 				Cookie:  r.string("NETEASE_COOKIE", ""),
 				Quality: r.string("NETEASE_QUALITY", "exhigh"),
 			},
-			Bilibili: Bilibili{BaseURL: "https://api.bilibili.com", Sessdata: r.string("BILIBILI_SESSDATA", "")},
+			Bilibili: Bilibili{
+				BaseURL:        "https://api.bilibili.com",
+				Sessdata:       r.string("BILIBILI_SESSDATA", ""),
+				VideoMaxHeight: r.int("BILIBILI_VIDEO_MAX_HEIGHT", 720),
+			},
 			YouTube: YouTube{
 				Enabled: r.bool("YOUTUBE_ENABLED", true), APIKey: r.string("YOUTUBE_API_KEY", ""),
 				YTDLPPath: r.string("YTDLP_PATH", "yt-dlp"), MaxResults: r.int("YOUTUBE_SEARCH_LIMIT", 20),
@@ -295,6 +306,8 @@ func Load(lookup LookupEnv) (Config, error) {
 			// requested it, so its cache is small and short-lived by default.
 			SoundCloudMaxSize:  r.string("SOUNDCLOUD_CACHE_MAX_SIZE", "256MB"),
 			SoundCloudEntryTTL: r.durationMS("SOUNDCLOUD_CACHE_ENTRY_TTL_MS", 1_800_000),
+			VideoMaxSize:       r.string("VIDEO_CACHE_MAX_SIZE", "512MB"),
+			VideoEntryTTL:      r.durationMS("VIDEO_CACHE_ENTRY_TTL_MS", 1_800_000),
 		},
 		Performance: Performance{
 			DownloadMaxQueuedTasks: r.int("DOWNLOAD_MAX_QUEUED_TASKS", 100),
@@ -386,6 +399,9 @@ func (c Config) Validate() error {
 	}
 	if c.Performance.DownloadMaxActiveTasks <= 0 || c.Performance.DownloadMaxQueuedTasks <= 0 || c.Performance.DownloadReservationBytes <= 0 || c.Performance.DownloadMaxFileBytes <= 0 || c.Performance.DownloadTaskTTL <= 0 || c.Performance.DownloadMaxRetries < 0 || c.Performance.DownloadRetryInitialDelay < 0 || c.Performance.DownloadRetryMaxDelay <= 0 {
 		problems = append(problems, "cache download limits must be positive and retries/delay nonnegative")
+	}
+	if c.Platforms.Bilibili.VideoMaxHeight < 0 {
+		problems = append(problems, "BILIBILI_VIDEO_MAX_HEIGHT must be nonnegative")
 	}
 	if c.Database.ConnectionTimeout <= 0 || c.Database.BusyTimeout < 0 {
 		problems = append(problems, "database timeouts are invalid")

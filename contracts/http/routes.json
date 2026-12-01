@@ -1,5 +1,5 @@
 {
-  "routeCount": 116,
+  "routeCount": 117,
   "routes": [
     {
       "method": "GET",
@@ -179,6 +179,12 @@
       "method": "GET",
       "path": "/api/bilibili/video/{bvid}",
       "operationId": "get.api.bilibili.video.bvid",
+      "source": "backend-go/internal/httpapi"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/bilibili/video/{bvid}",
+      "operationId": "head.api.bilibili.video.bvid",
       "source": "backend-go/internal/httpapi"
     },
     {

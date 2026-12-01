@@ -118,6 +118,14 @@
       "description": "Linkle Go runtime configuration"
     },
     {
+      "name": "BILIBILI_VIDEO_MAX_HEIGHT",
+      "default": "720",
+      "required": false,
+      "secret": false,
+      "deprecated": false,
+      "description": "Linkle Go runtime configuration"
+    },
+    {
       "name": "BOOTSTRAP_ADMIN_PASSWORD",
       "required": false,
       "secret": true,
@@ -762,6 +770,22 @@
     {
       "name": "UPSTREAM_MAX_CONCURRENT",
       "default": "4",
+      "required": false,
+      "secret": false,
+      "deprecated": false,
+      "description": "Linkle Go runtime configuration"
+    },
+    {
+      "name": "VIDEO_CACHE_ENTRY_TTL_MS",
+      "default": "1_800_000",
+      "required": false,
+      "secret": false,
+      "deprecated": false,
+      "description": "Linkle Go runtime configuration"
+    },
+    {
+      "name": "VIDEO_CACHE_MAX_SIZE",
+      "default": "512MB",
       "required": false,
       "secret": false,
       "deprecated": false,

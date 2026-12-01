@@ -26,6 +26,7 @@ type MediaAPI struct {
 	proxy           media.Proxy
 	cache           *media.Cache
 	soundCloudCache *media.Cache
+	videoCache      *media.Cache
 	uploads         chan struct{}
 	resolverLimiter *loginLimiter
 }
@@ -39,6 +40,13 @@ func NewMediaAPI(cfg config.Config, accounts *account.Service, store *storesqlit
 // permits storing audio for the session that requested it.
 func (api *MediaAPI) SetSoundCloudCache(cache *media.Cache) {
 	api.soundCloudCache = cache
+}
+
+// SetVideoCache installs the short-lived cache for proxied video renditions
+// (such as Bilibili DASH video tracks) so multi-viewer rooms share one upstream
+// pull without displacing cached audio files.
+func (api *MediaAPI) SetVideoCache(cache *media.Cache) {
+	api.videoCache = cache
 }
 
 func (api *MediaAPI) Routes(r chi.Router) {
@@ -64,6 +72,7 @@ func (api *MediaAPI) Routes(r chi.Router) {
 	r.Get("/api/netease/stream/{songId}", Adapt(api.neteaseStream))
 	r.Get("/api/bilibili/stream/{bvid}", Adapt(api.bilibiliStream))
 	r.Get("/api/bilibili/video/{bvid}", Adapt(api.bilibiliVideo))
+	r.Head("/api/bilibili/video/{bvid}", Adapt(api.bilibiliVideo))
 	r.Get("/api/youtube/stream/{videoId}", Adapt(api.youtubeStream))
 	r.Get("/api/soundcloud/stream/{trackId}", Adapt(api.soundCloudStream))
 	r.Get("/api/qq/stream/{songId}", Adapt(api.qqStream))
@@ -300,11 +309,13 @@ func (api *MediaAPI) bilibiliStream(w http.ResponseWriter, r *http.Request) erro
 	return api.proxyPlatform(w, r, "bilibili", chi.URLParam(r, "bvid"), false)
 }
 
-// bilibiliVideo proxies the DASH video rendition of a Bilibili video.
+// bilibiliVideo serves the DASH video rendition of a Bilibili video.
 //
-// The video track never enters the media cache: the files are large and the
-// upstream URLs expire, so a cached copy would be both wasteful and stale.
-// Every request resolves a fresh URL.
+// When a dedicated short-lived video cache is configured, every room member
+// shares one background download (serving the completed file or the growing
+// prefix via ServePartial) instead of multiplying upstream pulls against
+// Bilibili's CDN. The general audio cache is deliberately never used here so
+// large video files cannot evict cached songs.
 //
 // The Referer must name the exact video page, because Bilibili rejects a
 // request whose Referer does not match the requested video.
@@ -318,24 +329,63 @@ func (api *MediaAPI) bilibiliVideo(w http.ResponseWriter, r *http.Request) error
 	if !ok {
 		return BadGateway("Platform does not expose video")
 	}
+	cacheKey := "bilibili-video:" + bvid
+	if api.videoCache != nil {
+		// 1. Completed file: serve directly from disk.
+		if path, release, cached := api.videoCache.Acquire(cacheKey); cached {
+			defer release()
+			return media.ServeFile(w, r, path, "video/mp4", "private, max-age=1800")
+		}
+		// 2. An active download can serve its growing prefix or reuse its resolved URL.
+		if url, headers, inflight := api.videoCache.InflightURL(cacheKey); inflight {
+			if served, serveErr := api.videoCache.ServePartial(w, r, cacheKey, "video/mp4"); served {
+				if serveErr != nil {
+					panic(http.ErrAbortHandler)
+				}
+				return serveErr
+			}
+			status, proxyErr := api.proxy.ServeWithStatus(w, r, url, headers)
+			if status == http.StatusForbidden || status == http.StatusNotFound || status == http.StatusGone {
+				if invalidator, ok := service.(platform.StreamInvalidator); ok {
+					invalidator.InvalidateStream(bvid)
+				}
+				slog.Info("bilibili video link rejected", "bvid", bvid, "status", status)
+			}
+			if proxyErr != nil {
+				return BadGateway("Media proxy failed")
+			}
+			return nil
+		}
+	}
 	target, err := resolver.VideoStreamURL(r.Context(), bvid)
 	if err != nil {
 		slog.Warn("bilibili video resolution failed", "bvid", bvid, "error", err)
 		return &APIError{Status: http.StatusNotFound, Message: "The requested video is unavailable"}
 	}
-	headers := http.Header{"Accept": {"*/*"}}
-	headers.Set("Referer", "https://www.bilibili.com/video/"+bvid)
-	headers.Set("User-Agent", "Mozilla/5.0")
+	headers := bilibiliVideoHeaders(bvid)
+	if api.videoCache != nil && r.Method != http.MethodHead {
+		_ = api.videoCache.Submit(cacheKey, target, headers)
+	}
 	status, proxyErr := api.proxy.ServeWithStatus(w, r, target, headers)
 	if status == http.StatusForbidden || status == http.StatusNotFound || status == http.StatusGone {
 		// The upstream link expired between the resolution and the fetch.
-		// The next request resolves a fresh one.
+		// Drop the cached playurl entry so the next request resolves a fresh one.
+		if invalidator, ok := service.(platform.StreamInvalidator); ok {
+			invalidator.InvalidateStream(bvid)
+		}
 		slog.Info("bilibili video link rejected", "bvid", bvid, "status", status)
 	}
 	if proxyErr != nil {
 		return BadGateway("Media proxy failed")
 	}
 	return nil
+}
+
+func bilibiliVideoHeaders(bvid string) http.Header {
+	headers := http.Header{"Accept": {"*/*"}}
+	headers.Set("Referer", "https://www.bilibili.com/video/"+bvid)
+	headers.Set("User-Agent", "Mozilla/5.0")
+	return headers
 }
 
 func (api *MediaAPI) youtubeStream(w http.ResponseWriter, r *http.Request) error {
