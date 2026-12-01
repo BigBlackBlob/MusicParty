@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - 'backend-go/**'
-      - 'music-party-web/**'
+      - 'linkle-web/**'
       - 'contracts/**'
       - 'Dockerfile'
       - 'docker-compose*.yml'
@@ -14,7 +14,7 @@ on:
     branches: [NRT-Base]
     paths:
       - 'backend-go/**'
-      - 'music-party-web/**'
+      - 'linkle-web/**'
       - 'contracts/**'
       - 'Dockerfile'
       - 'docker-compose*.yml'
@@ -76,7 +76,7 @@ jobs:
           fi
           echo "Changed files: $changed"
           # Treat empty diff (e.g. force-push of same tree) as backend to be safe
-          if [[ -z "$changed" ]] || echo "$changed" | grep -qE '^(backend-go/|contracts/|Dockerfile|docker-compose|\.dockerignore|\.github/workflows/|music-party-web/)'; then
+          if [[ -z "$changed" ]] || echo "$changed" | grep -qE '^(backend-go/|contracts/|Dockerfile|docker-compose|\.dockerignore|\.github/workflows/|linkle-web/)'; then
             echo "backend=true" >> "$GITHUB_OUTPUT"
           else
             echo "backend=false" >> "$GITHUB_OUTPUT"
@@ -95,7 +95,7 @@ jobs:
         run: |
           go run ./cmd/contractgen -check -repo ..
           go test ./internal/contractspec
-          git -C .. diff --exit-code -- contracts music-party-web/src/contracts/generated
+          git -C .. diff --exit-code -- contracts linkle-web/src/contracts/generated
 
   go:
     runs-on: ubuntu-latest
@@ -146,7 +146,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: music-party-web
+        working-directory: linkle-web
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -156,7 +156,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
-          cache-dependency-path: music-party-web/pnpm-lock.yaml
+          cache-dependency-path: linkle-web/pnpm-lock.yaml
           registry-url: https://registry.npmjs.org
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -186,12 +186,12 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
-          cache-dependency-path: music-party-web/pnpm-lock.yaml
+          cache-dependency-path: linkle-web/pnpm-lock.yaml
       - name: Install frontend dependencies
-        working-directory: music-party-web
+        working-directory: linkle-web
         run: pnpm install --frozen-lockfile
       - name: Install Chromium
-        working-directory: music-party-web
+        working-directory: linkle-web
         run: pnpm exec playwright install chromium
       - name: Install FFmpeg
         run: |
@@ -201,7 +201,7 @@ jobs:
           $ffmpeg.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
       - name: Build frontend and backend
         run: |
-          Push-Location music-party-web
+          Push-Location linkle-web
           try {
             pnpm build
             if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
@@ -214,7 +214,7 @@ jobs:
           }
           finally { Pop-Location }
       - name: Run Windows browser acceptance with isolated Go server
-        working-directory: music-party-web
+        working-directory: linkle-web
         env:
           SERVER_PORT: '18081'
           APP_MODE: server
@@ -230,13 +230,12 @@ jobs:
           NETEASE_API_URL: http://127.0.0.1:9
           YOUTUBE_ENABLED: 'false'
           NAVIDROME_ENABLED: 'false'
-          SQUIDIFY_ENABLED: 'false'
           E2E_BASE_URL: http://127.0.0.1:18081
           UPDATE_VISUAL_BASELINES: ${{ inputs.update_visual_baselines && 'true' || 'false' }}
         run: |
           $env:DB_PATH = Join-Path $env:RUNNER_TEMP 'musicparty-e2e.db'
           $env:LOCAL_LIBRARY_PATH = Join-Path $env:RUNNER_TEMP 'musicparty-e2e-local'
-          $env:STATIC_PATH = Join-Path $env:GITHUB_WORKSPACE 'music-party-web/dist'
+          $env:STATIC_PATH = Join-Path $env:GITHUB_WORKSPACE 'linkle-web/dist'
           $server = Start-Process -FilePath (Join-Path $env:RUNNER_TEMP 'musicparty.exe') -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'musicparty-e2e.log') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'musicparty-e2e.err.log')
           try {
             $ready = $false
@@ -269,8 +268,8 @@ jobs:
         with:
           name: playwright-report
           path: |
-            music-party-web/playwright-report
-            music-party-web/test-results
+            linkle-web/playwright-report
+            linkle-web/test-results
             ${{ runner.temp }}/musicparty-e2e.log
             ${{ runner.temp }}/musicparty-e2e.err.log
           if-no-files-found: ignore
@@ -279,7 +278,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: visual-baselines
-          path: music-party-web/e2e/visual.spec.ts-snapshots/*-win32.png
+          path: linkle-web/e2e/visual.spec.ts-snapshots/*-win32.png
           if-no-files-found: error
 
   container:
@@ -343,7 +342,6 @@ jobs:
             -e ROOM_ACCESS_TOKEN_SECRET=ci-room-access-secret-32-bytes \
             -e YOUTUBE_ENABLED=false \
             -e NAVIDROME_ENABLED=false \
-            -e SQUIDIFY_ENABLED=false \
             "$image_ref"
           trap 'docker rm -f musicparty-ci-smoke >/dev/null 2>&1 || true' EXIT
           for _ in {1..30}; do

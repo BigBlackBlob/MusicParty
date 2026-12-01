@@ -1,0 +1,10 @@
+{
+  "$comment": "Repository layout used by backend-go/cmd/contractgen. Edit when a top-level directory is renamed; the generator reads these paths instead of hard-coding them.",
+  "frontend": {
+    "root": "linkle-web",
+    "generated": "src/contracts/generated"
+  },
+  "contracts": {
+    "root": "contracts"
+  }
+}

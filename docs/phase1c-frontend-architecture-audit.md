@@ -1,7 +1,7 @@
 # Phase 1-C 前端架构边界审计
 
 **审计日期**：2026-11-29
-**审计范围**：`music-party-web/`（Vue 3 前端）
+**审计范围**：`linkle-web/`（Vue 3 前端）
 **基准文档**：`docs/go-first-frontend.md`
 **性质**：只读审计。本轮**未修改任何产品代码**，未创建 PR。
 
@@ -12,7 +12,7 @@
 ### 0.1 核心结论：P1-C 的任务名与仓库实际状态不符
 
 `phase1-media-source-abstraction-plan.md` 把 P1-C 写作「前端：Vue 重写」。但本仓库的
-`music-party-web/` **早已是 Vue 3 应用**（Vue 3 + Vite + Pinia + TanStack Vue Query），
+`linkle-web/` **早已是 Vue 3 应用**（Vue 3 + Vite + Pinia + TanStack Vue Query），
 不存在 React → Vue 的迁移余量。
 
 审计复核了 `temp-html/phase1-c-preparation.html`（2026-11-25 的前期审计）的结论，
@@ -34,7 +34,7 @@
 | WebSocket 单一入口 | ✅ 符合 | 仅 `transport/realtimeClient.ts` 构造 socket |
 | 生成契约唯一来源 | ✅ 符合 | `contractgen -check` 14 files verified，36 处消费方全部从 `contracts/generated` 导入 |
 | 会话与权限 | ✅ 符合 | 仅 HttpOnly Cookie，无 token 兼容代码 |
-| Vue Query / Pinia 分工 | ⚠️ **1 处缺口** | `useLikedSongsStore` 持有服务端资源的 Pinia 副本 |
+| Vue Query / Pinia 分工 | ✅ **已符合** | 缺口 1（`useLikedSongsStore`）已于 2026-11-29 整改，见 §1.5 |
 | 实时播放职责分离 | ✅ 符合 | runtime / command / audio / coordinator 四者边界清晰 |
 | 视觉语言约束 | ✅ 未越界 | 本轮无 UI 改动 |
 
@@ -49,7 +49,7 @@
 | 检查 | 结果 |
 |---|---|
 | `axios` 的引用点 | 仅 `src/transport/httpClient.ts`（`axios.create` + CSRF 拦截器 + `APIError` 归一） |
-| 裸 `fetch(` | 仅 1 处：`composables/useAudio.js:452` |
+| 裸 `fetch(` | 仅 1 处：`composables/useAudioEngine.ts:501` |
 | 其他 HTTP 客户端 | 无 |
 
 **关于唯一的裸 `fetch`**：它探测媒体流的 HTTP 状态码以区分 `stream-trial-only` /
@@ -136,6 +136,32 @@ Vue Query 的 `queryClient.setQueryData` + `invalidateQueries` 已经提供。
 4. 保留 `stageLike` / `toggle` 的**语义**（房间控制与服务端点赞的双通道），
    只替换数据存放方式
 
+#### ✅ 缺口 1 已整改（2026-11-29）
+
+按上表执行完毕，实际落地方式与原设想有一处**刻意不同**：
+
+| 原设想 | 实际落地 | 原因 |
+|---|---|---|
+| `queryKeys.playlists.liked(publicId)` | `queryKeys.playlists.likedSongs(publicId)` | 与 `playlistService` 的命名对齐 |
+| `useQuery` 持有列表 | `useLikedSongsStore` 内 `useQuery` + `likedSongsService` | 服务与 store 分层，store 仍是唯一消费入口 |
+| 乐观更新用 `setQueryData` | 乐观状态留在 Pinia 的 `pending` map，**不写入缓存** | 见下 |
+| — | 新增 `docs/go-first-frontend.md`「跨通道协调边界」一节 | 把例外写死，防止后来者重新越界 |
+
+**为什么乐观状态不写进 Vue Query 缓存**：房间点赞经由 WebSocket 的 `control.like`，
+后端 `CommitRoomLike` 在**同一个 SQLite 事务**里提交房间标记和个人歌单。客户端在收到
+ack 之前无法知道写入是否落地，因此需要一层在途状态。这层状态必须同时被
+`roomCommandStore` 和点赞列表读到 —— 这正是「Pinia 不复制 Vue Query 缓存」规则的唯一例外。
+
+缓存保持为服务端的镜像：失败回滚靠**丢弃乐观层条目**，而不是把缓存改回去。这样
+`queryClient` 的缓存永远不需要理解乐观语义，跨通道的复杂度被限制在一个 store 内。
+
+**跨通道不变式（有测试锁定）**：
+
+- 房间点赞**不得**再发 HTTP 点赞请求 —— 会与房间通道的事务重复写入。
+  `roomCommandStore.test.ts` 断言 `personalPlaylistsApi.likeSong` 不被调用；
+  `likedSongs.test.ts` 断言 `stageLike` 落定后仍无 HTTP 写入。
+- 访客没有个人歌单可写，`toggle` 与 `stageLike` 都拒绝无 `accountId` 的调用。
+
 #### ⚠️ 边界模糊项：歌词缓存
 
 `domains/playback/lyrics.ts` 用一个 `Map` 缓存 10 条歌词详情（服务端资源）。
@@ -174,18 +200,18 @@ Vue Query 的 `queryClient.setQueryData` + `invalidateQueries` 已经提供。
 
 ## 2. 遗留代码与迁移缺口
 
-### 2.1 死代码（有明确证据）
+### 2.1 死代码（✅ 已于 2026-11-29 删除）
 
-| 文件 | 证据 | 建议 |
+| 文件 | 证据 | 处理 |
 |---|---|---|
-| `components/HelloWorld.vue` | 全仓仅自引用；无入口引用 | 删除 |
-| `pages/DevPreview.vue` | 全仓仅自引用；无路由（应用无 vue-router） | 删除 |
-| `components/SearchRedesign.vue` | 仅被死代码 `DevPreview.vue` 引用；内容是**硬编码假数据**（"Neon Signal" / "Digital Chain"）、无交互 | 删除 |
-| `composables/usePlaylistLogic.js` | 无任何生产代码引用，仅文件自身存在 | 删除 |
-| `logic/AudioVisualizer.js` | 仅 `logic/AudioVisualizer.test.js` 引用，无生产引用 | 删除或接入 |
+| `components/HelloWorld.vue` | 全仓仅自引用；无入口引用 | ✅ 已删（Vue 脚手架残留） |
+| `pages/DevPreview.vue` | 全仓仅自引用；无路由（应用无 vue-router） | ✅ 已删 |
+| `components/SearchRedesign.vue` | 仅被死代码 `DevPreview.vue` 引用；内容是**硬编码假数据**（"Neon Signal" / "Digital Chain"）、无交互 | ✅ 已删 |
+| `composables/usePlaylistLogic.js` | 无任何生产代码引用，仅文件自身存在 | ✅ 已删 |
+| `logic/AudioVisualizer.js` | 仅 `logic/AudioVisualizer.test.js` 引用，无生产引用 | ✅ 已删（连同其测试） |
 
-> `SearchRedesign.vue` 是一份**静态设计稿**被误留在源码目录里。它不参与构建产物逻辑，
-> 但会污染组件清单、误导后续 agent 以为存在两个搜索实现。
+> `SearchRedesign.vue` 是一份**静态设计稿**被误留在源码目录里。删除后组件清单不再
+> 暗示存在两个搜索实现。
 
 ### 2.2 `services/socketHandler.ts` 的宽接口
 
@@ -202,33 +228,25 @@ Vue Query 的 `queryClient.setQueryData` + `invalidateQueries` 已经提供。
 
 ### 2.3 JS → TS 迁移缺口
 
-仓库已向 TS 迁移（`domains/` 全 TS、`transport/` 全 TS、`api/` 全 TS），
-`stores/` 与 `composables/` 仍有 JS：
+2026-11-30 完成了核心 TS 导入边界与主要布局、搜索、国际化模块的迁移。当前 `linkle-web/src/`
+仅剩 21 个 `.js` 文件，其中 20 个是测试，唯一的业务 JS 文件是 `utils/parser.js`。
+它的三个消费方仍是 JS 歌词组件，因此类型没有泄漏到 TS 边界，保留为自洽孤岛。
 
-| 文件 | 引用方 | 备注 |
-|---|---|---|
-| `composables/useAudio.js` | 仅 `components/NativeAudioPlayerAdapter.vue` | 23.4 KB，**唯一的遗留播放引擎** |
-| `stores/ui.js` | 多个组件 | 18 KB，视觉/音量/主题状态 |
-| `stores/layout.js` | 7 个布局组件 | 模块布局状态 |
-| `stores/toast.js` | 全局 | 小 |
-| `composables/useSearchLogic.js` | `SearchModal.vue` + `MobileSearchView.vue` | 双端共用搜索逻辑 |
-| `composables/useVirtualQueue.js` / `useQueueSelection.js` | 队列视图 | 虚拟滚动 / 选择 |
-| `composables/useShortcuts.js` / `useToast.js` | | |
-| `utils/*.js`（10 个） | | `format` / `parser` / `selection` / `safeJsonStorage` 等纯函数 |
-| `i18n/*.js`、`constants/keys.js`、`layouts/moduleManifest.js`、`domains/playlists/playlistSort.js` | | 数据/配置，非逻辑 |
+已迁移的范围包括 11 个曾被 TS 消费而导出退化为 `any` 的 P0 模块、布局 store 与 manifest、搜索逻辑、快捷键与队列 composables、i18n、入口文件及相关 Vue 组件脚本。迁移后用 `never[]` 探针复验，11/11 个导出均恢复具体类型。
 
-**建议的迁移优先级**：
+**后续迁移优先级**：
 
-1. **`composables/useAudio.js` → `useAudioEngine.ts`**
-   这是最有价值的一项。P1-D 刚把 YouTube 引擎抽成 TS 的 `useYouTubeIframeEngine.ts`，
-   原生音频引擎却仍是 23 KB 的 JS。这导致两套播放引擎**没有共同的类型边界**，
-   而 `useAudioPlayerAdapter.ts` 正是它们的公共适配面——这个适配面是 TS 的，
-   它的两个实现却是 JS 与 TS 混合，类型检查对 JS 侧完全失效
-   （`tsconfig.app.json` 的 `allowJs: true` + `checkJs: false`）。
+1. `utils/parser.js` 保持在 JS 孤岛，除非其消费方迁入 TS 或确有类型边界需求。
+2. 20 个 JS 测试文件可在各自所属模块后续修改时逐步迁移，不阻塞业务类型安全。
+3. 216 个 `checkJs` 残留错误位于未迁移的 JS Vue 组件中。按文件迁移并验收，不要全局开启 `checkJs`，全量会产生 483 个错误。
 
-2. `stores/ui.js` → `ui.ts`
-3. `composables/useSearchLogic.js` → `useSearchLogic.ts`
-4. 其余按调用面大小依次处理
+循环检测护栏现已支持 `.js`、`.ts`、`.vue` 与 `@/` 导入。当前扫描 135 个源文件、408 条静态边，0 个无法解析路径、0 个循环。
+
+> **测试文件此前不在类型检查范围内。** `tsconfig.app.json` 排除了
+> `src/**/*.test.*`，所以 29 个 `.ts` 测试文件从未被 `vue-tsc` 检查过。
+> 2026-11-29 新增 `tsconfig.vitest.json` 并接入 `pnpm typecheck`，
+> 一次性暴露并修复了 47 处测试夹具与契约的漂移（缺失 `Music.duration`、
+> `NowPlaying.queueId`、用 `queue: undefined` 冒充「服务端省略字段」等）。
 
 > 注意 `tsconfig.app.json` 设置了 `"allowJs": true, "checkJs": false`，
 > 意味着 **JS 文件里的类型错误不会被 `vue-tsc` 发现**。迁移到 TS 是唯一能恢复类型检查的手段。
@@ -245,11 +263,10 @@ Vue Query 的 `queryClient.setQueryData` + `invalidateQueries` 已经提供。
 
 | 优先级 | 工作项 | 类型 | 依据 |
 |---|---|---|---|
-| P0 | `useLikedSongsStore` 迁入 Vue Query | 边界整改 | §1.5 缺口 1 |
-| P0 | 删除死代码（5 个文件） | 清理 | §2.1 |
-| P1 | `useAudio.js` → `useAudioEngine.ts` | TS 迁移 | §2.3 |
-| P1 | `stores/ui.js` → `ui.ts` | TS 迁移 | §2.3 |
-| P2 | `go-first-frontend.md` 补「曲目附属数据」边界 | 文档 | §1.5 边界模糊项 |
+| P0 | ~~`useLikedSongsStore` 迁入 Vue Query~~ | 边界整改 | ✅ 已完成 2026-11-29，见 §1.5 |
+| P0 | ~~删除死代码（5 个文件）~~ | 清理 | ✅ 已完成 2026-11-29，见 §2.1 |
+| P1 | ~~JS → TS 迁移（P0 边界、布局、搜索与 i18n）~~ | TS 迁移 | ✅ 已完成 2026-11-30，见 §2.3 |
+| P2 | ~~`go-first-frontend.md` 补「曲目附属数据」边界~~ | 文档 | ✅ 已完成 2026-11-29 |
 | P2 | `searchService` / `playlistService` 的 `fetchQuery` 封装统一 | 结构 | 分散在多个 domain |
 | P3 | `socketHandler.ts` 宽接口收窄 | 结构 | §2.2（收益小于成本） |
 
@@ -267,13 +284,14 @@ Vue Query 的 `queryClient.setQueryData` + `invalidateQueries` 已经提供。
 | 检查 | 命令 | 结果 |
 |---|---|---|
 | 契约漂移 | `go run ./cmd/contractgen -check -repo ..` | ✅ `contract assets verified: 14 files` |
-| 前端类型 | `pnpm typecheck` | ✅ 通过（上一轮选项 C 后已跑通，本轮无代码改动） |
+| 前端类型 | `pnpm typecheck` | ✅ 通过 |
 | 前端 lint | `pnpm lint` | ✅ 0 errors / 11 warnings（全为既有） |
-| 前端单测 | `pnpm test:run` | ✅ 284 passed / 58 files |
+| 前端单测 | `pnpm test:run` | ✅ 285 passed / 56 files |
+| 导入循环护栏 | `pnpm test:run src/importCycles.test.js` | ✅ 135 个源文件、408 条边、0 个无法解析路径、0 个循环 |
 | Go 构建与测试 | `go build ./... && go test ./internal/realtime ./internal/httpapi ./internal/contractspec` | ✅ 全绿 |
 
-> 本轮未改动代码，故未重复执行全部前端门禁；上表前端结果引用自同日的选项 C 验证，
-> 契约与 Go 检查为本轮实跑。
+> 2026-11-30 迁移验收重新运行了 `pnpm typecheck`、`pnpm lint`、`pnpm test:run` 与 `pnpm build`。
+> Playwright 两项失败在独立基线 worktree 与当前工作树均复现，视觉 diff 哈希一致，判定为既有环境/基线失败。
 
 ---
 
@@ -281,16 +299,16 @@ Vue Query 的 `queryClient.setQueryData` + `invalidateQueries` 已经提供。
 
 | # | 项 | 位置 | 类型 |
 |---|---|---|---|
-| 1 | `useLikedSongsStore` 绕过 Vue Query | `domains/playback/likedSongs.ts` | P0 边界整改 |
-| 2 | 死代码 5 个文件 | 见 §2.1 | P0 清理 |
-| 3 | `useAudio.js` → TS | `composables/useAudio.js` | P1 |
-| 4 | `stores/ui.js` → TS | `stores/ui.js` | P1 |
-| 5 | 歌词缓存边界未写死 | `docs/go-first-frontend.md` | P2 文档 |
+| 1 | ~~`useLikedSongsStore` 绕过 Vue Query~~ | `domains/playback/likedSongs.ts` | ✅ 已完成 2026-11-29 |
+| 2 | ~~死代码 5 个文件~~ | 见 §2.1 | ✅ 已删除 2026-11-29 |
+| 3 | `utils/parser.js` 是否迁移 | `utils/parser.js` | 低优先级，消费方仍为 JS 歌词组件 |
+| 4 | 20 个 JS 测试文件是否迁移 | `src/**/*.test.js` | 可随对应模块修改逐步迁移 |
+| 5 | ~~歌词缓存边界未写死~~ | `docs/go-first-frontend.md` | ✅ 已写死 2026-11-29（新增「曲目附属数据边界」一节） |
 | 6 | `fetchQuery` 封装分散 | `domains/search`、`domains/playlists` | P2 结构 |
 | 7 | `socketHandler` 宽接口 | `services/socketHandler.ts` | P3 结构 |
-| 8 | `music-party-web/` 目录是否改名 | 仓库根 | 待决策（Phase 0 §11 决策 2） |
-| 9 | CI 静态检查钉住的 staticcheck v0.7.0 与 Go 1.27 不兼容 | `backend-go/ci/verify.ps1` | 工具链 |
+| 8 | ~~`linkle-web/` 目录是否改名~~ | 仓库根 | ✅ 已改名 2026-11-29（`music-party-web/` → `linkle-web/`） |
+| 9 | ~~CI 静态检查钉住的 staticcheck v0.7.0 与 Go 1.27 不兼容~~ | `backend-go/ci/verify.ps1` | ✅ 已升级至 v0.8.2 |
 
 ---
 
-*本审计由 Cursor 生成，基于 2026-11-29 `0bb4ce44` 的实际代码扫描（`music-party-web/` 140 个源文件、845 KB）。*
+*本审计原始架构扫描基于 2026-11-29 `0bb4ce44`（`linkle-web/` 140 个源文件、845 KB）；JS→TS 状态于 2026-11-30 按迁移后工作树复核。*

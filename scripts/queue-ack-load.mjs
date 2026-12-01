@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import WebSocket from '../music-party-web/node_modules/ws/wrapper.mjs';
+import WebSocket from '../linkle-web/node_modules/ws/wrapper.mjs';
 
 process.on('unhandledRejection', error => {
   console.error(error.stack || error.message);

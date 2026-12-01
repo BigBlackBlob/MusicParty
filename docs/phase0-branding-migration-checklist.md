@@ -19,8 +19,8 @@
 | **F. 外部协议标识**（User-Agent / Subsonic client / salt） | 6 处 | ⚠️ 保留或谨慎 | **高** |
 
 > **A 类计数口径**：原始 grep 命中 15 处 / 12 文件，其中已剔除：
-> - `music-party-web/dist/index.html`（1 处）—— **构建产物**，`.gitignore` 第 11 行已忽略，由 `pnpm build` 重新生成
-> - `music-party-web/src/stores/ui.test.js`（1 处）—— **刻意保留**（测试假域名 `covers.musicparty.test`）
+> - `linkle-web/dist/index.html`（1 处）—— **构建产物**，`.gitignore` 第 11 行已忽略，由 `pnpm build` 重新生成
+> - `linkle-web/src/stores/ui.test.js`（1 处）—— **刻意保留**（测试假域名 `covers.musicparty.test`）
 >
 > **实际待改：13 处 / 10 文件** = i18n 2 + AuthOverlay 4 + MobileNowPlaying 1 + NowPlayingCard 1 + 下载文件名 3 + index.html 1 + e2e 断言 1
 
@@ -42,7 +42,7 @@
 |---|---|---|
 | **A 用户可见文案** | 出现在浏览器 DOM、页面标题、下载文件名、导出文件名中的字面量 | 直接替换 |
 | **B 代码标识符** | Go import 路径、包名、Go 标识符、DB 文件名、临时目录前缀 | **保持不变** |
-| **C 生成产物** | `contracts/**`、`music-party-web/src/contracts/generated/**` | 改生成源 + 重跑 `contractgen` |
+| **C 生成产物** | `contracts/**`、`linkle-web/src/contracts/generated/**` | 改生成源 + 重跑 `contractgen` |
 | **D 部署标识** | Docker 容器名、镜像 tag、GitHub Actions workflow、制品目录 | 分阶段，与发布流程绑定 |
 | **E 文档** | README、CLAUDE.md、AGENTS.md 等人类文本 | 直接替换 |
 | **F 外部协议标识** | 发给第三方服务器的 UA / client id / 加密 salt | **保留**（改了会断链） |
@@ -51,7 +51,7 @@
 
 ## 2. A 类：用户可见文案（核心改动，13 处 / 10 文件）
 
-### 2.1 `music-party-web/src/i18n/zh.js`
+### 2.1 `linkle-web/src/i18n/zh.js`
 
 | 行 | 当前 | 改为 | 说明 |
 |---|---|---|---|
@@ -59,13 +59,13 @@
 
 > ⚠️ 这是**最高杠杆的一处**。`app.brand` 被 2 个组件消费（见 §2.3、§2.5），`app.lounge` 是另一个键。
 
-### 2.2 `music-party-web/src/i18n/en.js`
+### 2.2 `linkle-web/src/i18n/en.js`
 
 | 行 | 当前 | 改为 |
 |---|---|---|
 | 4 | `brand: 'Music Party'` | `brand: 'Linkle'` |
 
-### 2.3 `music-party-web/src/components/AuthOverlay.vue`
+### 2.3 `linkle-web/src/components/AuthOverlay.vue`
 
 | 行 | 当前 | 改为 | 上下文 |
 |---|---|---|---|
@@ -74,7 +74,7 @@
 | 31 | `MusicParty 没有完成会话检查。` | `Linkle 没有完成会话检查。` | 错误提示 |
 | 36 | `>欢迎来到 MusicParty</h1>` | `>欢迎来到 Linkle</h1>` | 欢迎标题（重复分支） |
 
-### 2.4 `music-party-web/src/components/mobile/MobileNowPlaying.vue`
+### 2.4 `linkle-web/src/components/mobile/MobileNowPlaying.vue`
 
 | 行 | 当前 | 改为 |
 |---|---|---|
@@ -82,7 +82,7 @@
 
 > 建议：此处若 `roomStore.currentRoom?.name` 存在则不显示；回退值应与 i18n `app.brand` 一致，避免硬编码漂移。可考虑改为 `t('app.brand')`。
 
-### 2.5 `music-party-web/src/components/ui/NowPlayingCard.vue`
+### 2.5 `linkle-web/src/components/ui/NowPlayingCard.vue`
 
 | 行 | 当前 | 改为 |
 |---|---|---|
@@ -90,12 +90,12 @@
 
 > 同上，建议统一走 i18n。
 
-### 2.6 ~~`music-party-web/src/components/NamePromptModal.vue`~~ → **移出 A 类**
+### 2.6 ~~`linkle-web/src/components/NamePromptModal.vue`~~ → **移出 A 类**
 
 初次扫描的 1 处命中经复核为**文件头注释**，非用户可见：
 
 ```vue
-1: <!-- File: music-party-web/src/components/NamePromptModal.vue -->
+1: <!-- File: linkle-web/src/components/NamePromptModal.vue -->
 ```
 
 → 归入 **B 类（保持不变）**。§2.6 原「1 处」用户可见命中实际为 **0 处**。
@@ -112,7 +112,7 @@
 
 > **兼容性考量**：这些是用户下载到本地的文件名，改名不影响功能，但**已下载的旧文件不会被自动重命名**。若需保留平滑过渡，可加 `linkle-` 前缀而保留原语义，或引入 `BRAND_SLUG` 常量集中管理。
 
-### 2.8 `music-party-web/index.html`
+### 2.8 `linkle-web/index.html`
 
 | 行 | 当前 | 改为 |
 |---|---|---|
@@ -120,7 +120,7 @@
 
 > 同文件第 8 行 `<link rel="icon" href="/vite.svg" />` 仍是 Vite 默认图标 → 见 §2.9。
 
-### 2.9 新增：`music-party-web/public/` 品牌资源
+### 2.9 新增：`linkle-web/public/` 品牌资源
 
 | 现状 | 动作 |
 |---|---|
@@ -138,13 +138,13 @@
 > 这是**测试用的假域名**（`.test` 是 RFC 2606 保留 TLD），非用户可见。改动会破坏测试意图，且无任何收益。
 > 建议在清单中标注为「刻意保留」，避免后续 grep 复检时误改。
 
-### 2.10b `music-party-web/dist/index.html` —— ✅ **无需改动**（构建产物）
+### 2.10b `linkle-web/dist/index.html` —— ✅ **无需改动**（构建产物）
 
 | 行 | 当前 | 处理 |
 |---|---|---|
 | 11 | `<title>MUSIC PARTY</title>` | **保持不变**，由 `pnpm build` 重新生成 |
 
-> `music-party-web/.gitignore` 第 11 行已忽略 `dist`。**不要手改构建产物**，改源（§2.8）后重新构建即可。
+> `linkle-web/.gitignore` 第 11 行已忽略 `dist`。**不要手改构建产物**，改源（§2.8）后重新构建即可。
 
 ### 2.11 `src/components/modules/queue-playlists/QueueTabPane.vue` / `PlaylistsTabPane.vue`
 
@@ -154,7 +154,7 @@
 
 | 文件 | 行 | 当前 | 改为 |
 |---|---|---|---|
-| `music-party-web/e2e/app-flow.spec.ts` | 13 | `getByRole('heading', { name: '欢迎来到 MusicParty' })` | `name: '欢迎来到 Linkle'` |
+| `linkle-web/e2e/app-flow.spec.ts` | 13 | `getByRole('heading', { name: '欢迎来到 MusicParty' })` | `name: '欢迎来到 Linkle'` |
 
 > 这条断言直接匹配 §2.3 的 `AuthOverlay.vue` 文案。**改了 UI 不改 E2E = CI 必挂**。
 > 这是 §2.3 与本条必须放在**同一个 commit** 的原因。
@@ -245,7 +245,7 @@ github.com/BigBlackBlob/MusicParty/backend-go/...
 | `backend-go/cmd/musicparty/` | 目录名 / 二进制名 | 影响 Docker build target 与 CI。属 §5 部署层。 |
 | `backend-go/go.mod` | `module github.com/.../MusicParty/backend-go` | 见 §4.1。 |
 
-### 4.3 `music-party-web/package.json` 的 `"name": "music-party-web"`
+### 4.3 `linkle-web/package.json` 的 `"name": "linkle-web"`
 
 - **保持不变**：pnpm workspace / lockfile / CI 路径依赖。
 - 但如果新前端项目目录改名（如 `linkle-web`），需同步 `pnpm-workspace.yaml`、CI、`vite.config.ts` 的 alias。**建议在 Vue 重写项目时一并处理**，Phase 0 不动。
@@ -332,11 +332,11 @@ github.com/BigBlackBlob/MusicParty/backend-go/...
 
 | 类别 | 示例 | 行数 |
 |---|---|---|
-| 目录路径 | `music-party-web/**`、`working-directory: music-party-web`、`cache-dependency-path: music-party-web/pnpm-lock.yaml` | ~10 |
+| 目录路径 | `linkle-web/**`、`working-directory: linkle-web`、`cache-dependency-path: linkle-web/pnpm-lock.yaml` | ~10 |
 | 二进制/文件前缀 | `musicparty.exe`、`musicparty-e2e.db`、`musicparty-e2e-local`、`musicparty-e2e.log`、`musicparty-image.tar.gz` | ~9 |
 | Docker 资源名 | `musicparty-ci` tag/scope、`musicparty-ci-data`、`musicparty-ci-cache`、`musicparty-ci-smoke` | ~12 |
-| 路径过滤正则 | `grep -qE '^(backend-go/\|contracts/\|...\|music-party-web/)'` | 1 |
-| 契约漂移检查 | `git diff --exit-code -- contracts music-party-web/src/contracts/generated` | 1 |
+| 路径过滤正则 | `grep -qE '^(backend-go/\|contracts/\|...\|linkle-web/)'` | 1 |
+| 契约漂移检查 | `git diff --exit-code -- contracts linkle-web/src/contracts/generated` | 1 |
 
 > ⚠️ **路径过滤正则（第 79 行）最容易被漏改**：改了目录名但没改这行，**CI 会静默跳过所有前端变更** → PR 不触发测试 → 危险。**若将来改目录名，此行必须同步。**
 
@@ -383,7 +383,6 @@ github.com/BigBlackBlob/MusicParty/backend-go/...
 |---|---|---|
 | `README.md` | 13 | 标题 `# MusicParty NRT`（中英各一次）、CI 徽章 URL、clone URL、镜像路径、目录说明 |
 | `docs/navidrome-rclone.md` | 12 | Navidrome 运维文档 |
-| `docs/spotify-embed-playback-plan.md` | 14 | Spotify 播放方案 |
 | `DESIGN.md` | 5 | 设计文档 |
 | `backend-go/deploy/README.md` | 5 | 部署文档 |
 | `backend-go/README.md` | 4 | 后端说明 |
@@ -391,11 +390,11 @@ github.com/BigBlackBlob/MusicParty/backend-go/...
 | `docs/architecture.md` / `docs/operations.md` / `docs/repository-history-scrub.md` | 2 each | 运维文档 |
 | `CONTRIBUTING.md` | 2 | 贡献指南 |
 | `ROADMAP.md` | 2 | 路线图 |
-| `music-party-web/README.md` | 2 | 前端说明 |
+| `linkle-web/README.md` | 2 | 前端说明 |
 | `docs/java-retirement.md` / `docs/migration-archive-summary.md` | 1 each | 历史归档文档 |
-| `qq-music-sidecar/README.md` / `tools/spotify-probe/README.md` | 1 each | 工具说明 |
+| `qq-music-sidecar/README.md` | 1 | 工具说明 |
 | `.claude/plan.md` | 1 | 内部计划 |
-| `.impeccable/critique/2026-11-09T02-39-09Z__music-party-web-src.md` | 1 | 设计评审存档 |
+| `.impeccable/critique/2026-11-09T02-39-09Z__linkle-web-src.md` | 1 | 设计评审存档 |
 | `.superpowers/sdd/task-{1..8}-brief.md` / `task-6-report.md` | ~39 | **历史任务存档** |
 
 ### 7.2 分级处理
@@ -403,7 +402,7 @@ github.com/BigBlackBlob/MusicParty/backend-go/...
 | 子集 | 处理 | 理由 |
 |---|---|---|
 | `README.md` / `DESIGN.md` / `CONTRIBUTING.md` / `ROADMAP.md` / `docs/*` | ✅ 改 | 面向人的活文档 |
-| `backend-go/deploy/README.md` / `music-party-web/README.md` | ✅ 改 | 活文档 |
+| `backend-go/deploy/README.md` / `linkle-web/README.md` | ✅ 改 | 活文档 |
 | `.superpowers/sdd/*`（~39 处） | ⚠️ **建议不改** | 历史任务存档，记录当时的上下文，改写会失真 |
 | `.claude/plan.md` / `.impeccable/critique/*` | ⚠️ **建议不改** | 历史存档 |
 | `docs/java-retirement.md` / `docs/migration-archive-summary.md` | ⚠️ 酌情 | 历史归档，记录迁移过程 |
@@ -447,7 +446,7 @@ CLI 帮助文本，见 §3.2。
 # ⚠️ 必须同时改 e2e/app-flow.spec.ts:13（§2.12），否则 CI 红
 ```
 
-**验证**：`pnpm --filter music-party-web typecheck` + `pnpm build` + 手动检查登录页/Now Playing 页 + `pnpm test:e2e`
+**验证**：`pnpm --filter linkle-web typecheck` + `pnpm build` + 手动检查登录页/Now Playing 页 + `pnpm test:e2e`
 
 **✅ 已完成** — commit `cf59d57`
 
@@ -527,7 +526,7 @@ go test ./internal/contractspec ./integration
 | `contracts/http/openapi.yaml` | `info.title` 变更 |
 | `contracts/ws/{client,server}-messages.schema.json` | `title` 变更 |
 | `contracts/go/ws-{client,server}.schema.json` | `title` 变更 |
-| `music-party-web/src/contracts/generated/*.ts` | 由 Go 侧重新生成（通常无品牌字面量，内容可能不变） |
+| `linkle-web/src/contracts/generated/*.ts` | 由 Go 侧重新生成（通常无品牌字面量，内容可能不变） |
 
 > ✅ **环境变量名完全不受影响** —— 118 处全是 `description` 文本重复，变量名本身是 `DB_PATH` / `APP_BACK_WORDS` 这类通用名。零部署破坏。
 
@@ -549,7 +548,6 @@ go test ./internal/contractspec ./integration
 |---|---|---|
 | `README.md` | 13 | 标题 `# MusicParty NRT`（中英各一处） |
 | `docs/navidrome-rclone.md` | 12 | |
-| `docs/spotify-embed-playback-plan.md` | 14 | |
 | `DESIGN.md` | 5 | |
 | `backend-go/deploy/README.md` | 5 | |
 | `backend-go/README.md` | 4 | |
@@ -557,9 +555,9 @@ go test ./internal/contractspec ./integration
 | `docs/architecture.md` / `docs/operations.md` / `docs/repository-history-scrub.md` | 2 each | |
 | `CONTRIBUTING.md` | 2 | |
 | `ROADMAP.md` | 2 | |
-| `music-party-web/README.md` | 2 | |
+| `linkle-web/README.md` | 2 | |
 | `docs/java-retirement.md` / `docs/migration-archive-summary.md` | 1 each | 历史归档，酌情 |
-| `qq-music-sidecar/README.md` / `tools/spotify-probe/README.md` | 1 each | |
+| `qq-music-sidecar/README.md` | 1 | |
 
 **不改**（历史存档，改写会失真）：
 
@@ -579,7 +577,7 @@ go test ./internal/contractspec ./integration
 
 ```powershell
 # 活文档应无残留
-Select-String -Path README.md,DESIGN.md,CONTRIBUTING.md,ROADMAP.md,docs\*.md,backend-go\*.md,backend-go\deploy\README.md,music-party-web\README.md -Pattern "MusicParty|Music Party" -CaseSensitive:$false
+Select-String -Path README.md,DESIGN.md,CONTRIBUTING.md,ROADMAP.md,docs\*.md,backend-go\*.md,backend-go\deploy\README.md,linkle-web\README.md -Pattern "MusicParty|Music Party" -CaseSensitive:$false
 ```
 
 ---
@@ -658,7 +656,7 @@ docker ps                     # 容器名正确
 cd D:\NRT-GIT\musicparty\MusicParty
 
 Write-Output "=== A. 用户可见残留（应为 0）==="
-Get-ChildItem music-party-web\src,music-party-web\index.html,music-party-web\e2e -Recurse -File |
+Get-ChildItem linkle-web\src,linkle-web\index.html,linkle-web\e2e -Recurse -File |
   Where-Object { $_.Extension -in '.vue','.js','.ts','.html' } |
   Select-String -Pattern "MusicParty|Music Party|MUSIC PARTY|音乐派对" |
   Where-Object { $_.Path -notmatch "\\dist\\" }   # dist 为构建产物，自动重生成
@@ -686,10 +684,10 @@ Write-Output "=== 预期保留（人工确认）==="
 | Go HTTP 测试 | `go test ./internal/httpapi` | ✅ ok 98.619s |
 | Go 契约测试 | `go test ./internal/contractspec` | ✅ ok 0.037s |
 | 契约漂移 | `go run ./cmd/contractgen -check -repo ..` | ✅ `contract assets verified: 14 files` |
-| 前端类型检查 | `pnpm --filter music-party-web typecheck` | 待执行 |
-| 前端构建 | `pnpm --filter music-party-web build` | 待执行 |
-| 前端单测 | `pnpm --filter music-party-web test` | 待执行 |
-| **E2E** | `pnpm --filter music-party-web test:e2e` ⚠️ 别漏 | 待执行（**改文案后必跑**） |
+| 前端类型检查 | `pnpm --filter linkle-web typecheck` | 待执行 |
+| 前端构建 | `pnpm --filter linkle-web build` | 待执行 |
+| 前端单测 | `pnpm --filter linkle-web test` | 待执行 |
+| **E2E** | `pnpm --filter linkle-web test:e2e` ⚠️ 别漏 | 待执行（**改文案后必跑**） |
 | 视觉确认 | 登录页 title、AuthOverlay、Now Playing 回退名、页面背景装饰字 | 手动 |
 | Docker | `docker compose config`（若改了 compose） | 手动 |
 
@@ -704,15 +702,15 @@ Write-Output "=== 预期保留（人工确认）==="
 | 原盲区 | 状态 | 结论 |
 |---|---|---|
 | `.github/workflows/*.yml` | ✅ 已补扫 | 53 处，详见 §5.4 |
-| `music-party-web/e2e/` | ✅ 已补扫 | 1 处（`app-flow.spec.ts:13`），**必须改**，见 §2.12 |
-| `music-party-web/docs/` | ✅ 已补扫 | 0 处 |
+| `linkle-web/e2e/` | ✅ 已补扫 | 1 处（`app-flow.spec.ts:13`），**必须改**，见 §2.12 |
+| `linkle-web/docs/` | ✅ 已补扫 | 0 处 |
 | 根目录 `*.md` / `docs/*.md` | ✅ 已补扫 | ~48 处，详见 §7.1 |
 | `music_party/` 数据目录 | ✅ 已确认 | 只含 DB 与缓存，无脚本文本 |
 | `packaging/**` | ✅ 已确认 | 构建产物，勿手改 |
 | `temp-html/`（27 个未跟踪文件） | ⏸ 保持排除 | 设计稿临时文件，由作者按需处理 |
 | `src-tauri/` / `desktop-shell/` | ➖ 不适用 | 属 WatchParty 仓库 |
 | `.claude/` `.codex/` `.agents/` `.superpowers/` | ✅ 已扫 | 历史存档，§7.2 建议不改 |
-| `music-party-web/src/contracts/generated/` | ✅ 已确认 | 0 处命中（Go 侧生成的 TS 不含品牌字面量） |
+| `linkle-web/src/contracts/generated/` | ✅ 已确认 | 0 处命中（Go 侧生成的 TS 不含品牌字面量） |
 
 ---
 
@@ -721,7 +719,7 @@ Write-Output "=== 预期保留（人工确认）==="
 | # | 决策 | 建议 | 影响 |
 |---|---|---|---|
 | 1 | Go 模块路径是否改 | **不改** | 避免 288 处 import 重写 |
-| 2 | `music-party-web/` 目录名是否改 | 随 Vue 重写一起改 | 需同步 workspace/CI **+ ci.yml:79 路径过滤正则** |
+| 2 | `linkle-web/` 目录名是否改 | 随 Vue 重写一起改 | 需同步 workspace/CI **+ ci.yml:79 路径过滤正则** |
 | 3 | DB 文件名 `musicparty.db` 是否改 | **不改**（或做兼容双读） | 改则丢数据 |
 | 4 | Subsonic salt / client 是否改 | **不改** | 改了无法认证 |
 | 5 | `MUSIC_PARTY_*` env 前缀是否改 | **加 `LINKLE_*` 别名，保留旧名** | 避免破坏部署；CI:399 需同步 |

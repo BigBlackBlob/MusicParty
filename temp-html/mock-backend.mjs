@@ -2,7 +2,7 @@ import http from 'node:http'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { WebSocketServer } = require('../music-party-web/node_modules/ws')
+const { WebSocketServer } = require('../linkle-web/node_modules/ws')
 
 const PORT = Number(process.env.MOCK_BACKEND_PORT || 8080)
 

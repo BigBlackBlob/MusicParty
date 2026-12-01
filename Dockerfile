@@ -1,8 +1,8 @@
 FROM node:22-alpine AS frontend-builder
-WORKDIR /src/music-party-web
-COPY music-party-web/package.json music-party-web/pnpm-lock.yaml music-party-web/pnpm-workspace.yaml ./
+WORKDIR /src/linkle-web
+COPY linkle-web/package.json linkle-web/pnpm-lock.yaml linkle-web/pnpm-workspace.yaml ./
 RUN corepack enable && pnpm install --frozen-lockfile
-COPY music-party-web/ ./
+COPY linkle-web/ ./
 RUN pnpm build
 
 FROM golang:1.27.4-alpine AS backend-builder
@@ -42,7 +42,7 @@ RUN apk add --no-cache ca-certificates ffmpeg nodejs python3 py3-pip tzdata wget
 COPY --from=backend-builder /out/musicparty /app/musicparty
 COPY --from=backend-builder /out/dbsnapshot /app/dbsnapshot
 COPY --from=backend-builder /out/dbcheck /app/dbcheck
-COPY --from=frontend-builder /src/music-party-web/dist /app/static
+COPY --from=frontend-builder /src/linkle-web/dist /app/static
 
 ENV STATIC_PATH=/app/static
 USER 10001:10001

@@ -63,6 +63,7 @@ func (api *MediaAPI) Routes(r chi.Router) {
 	r.Get("/api/local/cover/{id}", Adapt(api.localCover))
 	r.Get("/api/netease/stream/{songId}", Adapt(api.neteaseStream))
 	r.Get("/api/bilibili/stream/{bvid}", Adapt(api.bilibiliStream))
+	r.Get("/api/bilibili/video/{bvid}", Adapt(api.bilibiliVideo))
 	r.Get("/api/youtube/stream/{videoId}", Adapt(api.youtubeStream))
 	r.Get("/api/soundcloud/stream/{trackId}", Adapt(api.soundCloudStream))
 	r.Get("/api/qq/stream/{songId}", Adapt(api.qqStream))
@@ -298,6 +299,45 @@ func (api *MediaAPI) neteaseStream(w http.ResponseWriter, r *http.Request) error
 func (api *MediaAPI) bilibiliStream(w http.ResponseWriter, r *http.Request) error {
 	return api.proxyPlatform(w, r, "bilibili", chi.URLParam(r, "bvid"), false)
 }
+
+// bilibiliVideo proxies the DASH video rendition of a Bilibili video.
+//
+// The video track never enters the media cache: the files are large and the
+// upstream URLs expire, so a cached copy would be both wasteful and stale.
+// Every request resolves a fresh URL.
+//
+// The Referer must name the exact video page, because Bilibili rejects a
+// request whose Referer does not match the requested video.
+func (api *MediaAPI) bilibiliVideo(w http.ResponseWriter, r *http.Request) error {
+	bvid := chi.URLParam(r, "bvid")
+	service, ok := api.platforms.Service("bilibili")
+	if !ok {
+		return &APIError{Status: http.StatusServiceUnavailable, Message: "Bilibili is not available"}
+	}
+	resolver, ok := service.(platform.VideoStreamResolver)
+	if !ok {
+		return BadGateway("Platform does not expose video")
+	}
+	target, err := resolver.VideoStreamURL(r.Context(), bvid)
+	if err != nil {
+		slog.Warn("bilibili video resolution failed", "bvid", bvid, "error", err)
+		return &APIError{Status: http.StatusNotFound, Message: "The requested video is unavailable"}
+	}
+	headers := http.Header{"Accept": {"*/*"}}
+	headers.Set("Referer", "https://www.bilibili.com/video/"+bvid)
+	headers.Set("User-Agent", "Mozilla/5.0")
+	status, proxyErr := api.proxy.ServeWithStatus(w, r, target, headers)
+	if status == http.StatusForbidden || status == http.StatusNotFound || status == http.StatusGone {
+		// The upstream link expired between the resolution and the fetch.
+		// The next request resolves a fresh one.
+		slog.Info("bilibili video link rejected", "bvid", bvid, "status", status)
+	}
+	if proxyErr != nil {
+		return BadGateway("Media proxy failed")
+	}
+	return nil
+}
+
 func (api *MediaAPI) youtubeStream(w http.ResponseWriter, r *http.Request) error {
 	return api.proxyPlatform(w, r, "youtube", chi.URLParam(r, "videoId"), false)
 }

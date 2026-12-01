@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_DIR="$ROOT_DIR/backend-go"
-FRONTEND_DIR="$ROOT_DIR/music-party-web"
+FRONTEND_DIR="$ROOT_DIR/linkle-web"
 LOG_DIR="$ROOT_DIR/.dev-logs"
 RUNTIME_DIR="$LOG_DIR/runtime"
 PID_DIR="$LOG_DIR/pids"
@@ -61,7 +61,7 @@ if [[ "$BACKEND_ONLY" == true ]]; then
 fi
 
 [[ -f "$BACKEND_DIR/go.mod" ]] || die "missing backend-go/go.mod"
-[[ -f "$FRONTEND_DIR/package.json" ]] || die "missing music-party-web/package.json"
+[[ -f "$FRONTEND_DIR/package.json" ]] || die "missing linkle-web/package.json"
 command -v node >/dev/null 2>&1 || die "Node.js 22 is required"
 command -v pnpm >/dev/null 2>&1 || die "pnpm 11.10.0 is required"
 if [[ "$FRONTEND_ONLY" == false ]]; then
@@ -163,7 +163,7 @@ if [[ "$FRONTEND_ONLY" == false ]]; then
   export DB_ENABLED="${DB_ENABLED:-true}"
   export DB_INIT_SCHEMA="${DB_INIT_SCHEMA:-true}"
   export DB_PATH="${DB_PATH:-$RUNTIME_DIR/musicparty.db}"
-  export STATIC_PATH="${STATIC_PATH:-$ROOT_DIR/music-party-web/dist}"
+  export STATIC_PATH="${STATIC_PATH:-$ROOT_DIR/linkle-web/dist}"
   export AUTH_SECURE_COOKIES="${AUTH_SECURE_COOKIES:-false}"
   export NETEASE_API_URL="${NETEASE_API_URL:-http://127.0.0.1:$NETEASE_API_PORT}"
   start_process backend "$BACKEND_DIR" go run ./cmd/musicparty

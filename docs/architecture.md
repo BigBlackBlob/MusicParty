@@ -28,7 +28,7 @@ Authentication uses HttpOnly Cookie sessions. Guest, invited-member, room-owner 
 
 - TanStack Vue Query owns HTTP server resources.
 - Pinia owns session/context, realtime connection/runtime state, local audio, layout/preferences and transient UI feedback.
-- Generated contracts under `music-party-web/src/contracts/generated/` type the transport boundary.
+- Generated contracts under `linkle-web/src/contracts/generated/` type the transport boundary.
 - Versioned WebSocket state rejects stale generations and resynchronizes queue-version gaps.
 - The command bus correlates ACK/NACK and rolls back failed optimistic mutations.
 

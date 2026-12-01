@@ -36,6 +36,10 @@ type environmentVariable struct {
 var configCallPattern = regexp.MustCompile(`r\.(?:string|bool|int|int64|durationMS|durationSeconds|list)\("([A-Z0-9_]+)"(?:,\s*([^\)\r\n]+))?\)`)
 
 func Generate(repositoryRoot string) ([]GeneratedFile, error) {
+	layout, err := LoadLayout(repositoryRoot)
+	if err != nil {
+		return nil, err
+	}
 	runtimeRoutes, err := httpapi.ContractRoutes()
 	if err != nil {
 		return nil, fmt.Errorf("inspect Go HTTP routes: %w", err)
@@ -53,15 +57,15 @@ func Generate(repositoryRoot string) ([]GeneratedFile, error) {
 	}
 	client, server := clientMessageSpecs(), serverMessageSpecs()
 	assets := []GeneratedFile{
-		jsonGeneratedFile("contracts/http/routes.json", map[string]any{"version": 2, "runtime": "go", "routeCount": len(routes), "routes": routes}),
-		jsonGeneratedFile("contracts/http/openapi.yaml", openAPI(routes)),
-		jsonGeneratedFile("contracts/http/golden/scenarios.json", goHTTPScenarios()),
-		jsonGeneratedFile("contracts/ws/client-messages.schema.json", websocketSchema("Linkle Go WebSocket client messages", client)),
-		jsonGeneratedFile("contracts/ws/server-messages.schema.json", websocketSchema("Linkle Go WebSocket server messages", server)),
-		jsonGeneratedFile("contracts/ws/scenarios/catalog.json", goWebSocketScenarios()),
-		jsonGeneratedFile("contracts/config/environment.yaml", map[string]any{"version": 2, "runtime": "go", "variables": environment}),
+		jsonGeneratedFile(layout.ContractsRoot+"/http/routes.json", map[string]any{"version": 2, "runtime": "go", "routeCount": len(routes), "routes": routes}),
+		jsonGeneratedFile(layout.ContractsRoot+"/http/openapi.yaml", openAPI(routes)),
+		jsonGeneratedFile(layout.ContractsRoot+"/http/golden/scenarios.json", goHTTPScenarios()),
+		jsonGeneratedFile(layout.ContractsRoot+"/ws/client-messages.schema.json", websocketSchema("Linkle Go WebSocket client messages", client)),
+		jsonGeneratedFile(layout.ContractsRoot+"/ws/server-messages.schema.json", websocketSchema("Linkle Go WebSocket server messages", server)),
+		jsonGeneratedFile(layout.ContractsRoot+"/ws/scenarios/catalog.json", goWebSocketScenarios()),
+		jsonGeneratedFile(layout.ContractsRoot+"/config/environment.yaml", map[string]any{"version": 2, "runtime": "go", "variables": environment}),
 	}
-	return append(assets, goFrontendFiles()...), nil
+	return append(assets, goFrontendFiles(layout)...), nil
 }
 
 func Write(repositoryRoot string, files []GeneratedFile) error {

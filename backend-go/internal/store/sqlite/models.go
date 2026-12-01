@@ -92,6 +92,7 @@ type PlayableMusic struct {
 	Duration        int64                       `json:"duration"`
 	Platform        string                      `json:"platform"`
 	URL             string                      `json:"url"`
+	VideoURL        string                      `json:"videoUrl,omitempty"`
 	CoverURL        string                      `json:"coverUrl"`
 	NeedsProxy      bool                        `json:"needsProxy"`
 	Kind            mediasource.MediaKind       `json:"kind,omitempty"`

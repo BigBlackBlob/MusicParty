@@ -53,7 +53,7 @@ curl --fail --show-error "http://127.0.0.1:$HOST_PORT/actuator/health"
 curl --fail --show-error "http://127.0.0.1:$HOST_PORT/actuator/health/readiness"
 
 (
-  cd "$ROOT_DIR/music-party-web"
+  cd "$ROOT_DIR/linkle-web"
   E2E_BASE_URL="http://127.0.0.1:$HOST_PORT" \
     E2E_ADMIN_USERNAME="e2e-admin" \
     E2E_ADMIN_PASSWORD="$ADMIN_PASSWORD" \

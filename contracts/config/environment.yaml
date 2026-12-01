@@ -481,6 +481,14 @@
       "description": "Linkle Go runtime configuration"
     },
     {
+      "name": "NAVIDROME_LABEL",
+      "default": "Navidrome",
+      "required": false,
+      "secret": false,
+      "deprecated": false,
+      "description": "Linkle Go runtime configuration"
+    },
+    {
       "name": "NAVIDROME_PASSWORD",
       "required": false,
       "secret": true,
@@ -707,75 +715,6 @@
     {
       "name": "SQLITE_BUSY_TIMEOUT_MS",
       "default": "5000",
-      "required": false,
-      "secret": false,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_ALLOWED_USERS",
-      "default": "*",
-      "required": false,
-      "secret": false,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_API_VERSION",
-      "default": "1.16.1",
-      "required": false,
-      "secret": false,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_BASE_URL",
-      "required": false,
-      "secret": false,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_CLIENT",
-      "default": "musicparty",
-      "required": false,
-      "secret": false,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_ENABLED",
-      "default": "true",
-      "required": false,
-      "secret": false,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_ID",
-      "default": "squidify",
-      "required": false,
-      "secret": false,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_LABEL",
-      "default": "Squidify",
-      "required": false,
-      "secret": false,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_PASSWORD",
-      "required": false,
-      "secret": true,
-      "deprecated": false,
-      "description": "Linkle Go runtime configuration"
-    },
-    {
-      "name": "SQUIDIFY_USERNAME",
       "required": false,
       "secret": false,
       "deprecated": false,

@@ -527,6 +527,20 @@
         "x-go-source": "backend-go/internal/httpapi"
       }
     },
+    "/api/bilibili/video/{bvid}": {
+      "get": {
+        "operationId": "get.api.bilibili.video.bvid",
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "x-go-source": "backend-go/internal/httpapi"
+      }
+    },
     "/api/config": {
       "get": {
         "operationId": "get.api.config",

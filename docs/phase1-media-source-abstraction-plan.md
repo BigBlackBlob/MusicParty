@@ -31,7 +31,7 @@ EmbedID    string `json:"embedId,omitempty"`
 
 > ⚠️ **顺带发现一处陈旧注释**：`internal/platform/model.go:21,24` 的文档注释写的是 `"audio-url"`，但代码实际用的是 `"audio"`（全仓 17 处 `"audio"` vs 2 处 `"audio-url"`，后者**只存在于注释里**）。Phase 1 Step 2 顺手修正这两行注释，避免后来者踩坑。
 
-前端分派在 `music-party-web/src/components/AudioEngine.vue`：
+前端分派在 `linkle-web/src/components/AudioEngine.vue`：
 
 ```vue
 <YouTubePlayerAdapter v-if="useEmbed" />
@@ -352,7 +352,7 @@ P1-B2 仅补齐当前契约的防御性分派，不实现完整视频播放器�
 ```
 backend-go/internal/contractspec/frontend.go  →  contracts/go/*.schema.json
 backend-go/internal/contractspec/generate.go  →  contracts/ws/*.json, contracts/http/openapi.yaml
-                                              →  music-party-web/src/contracts/generated/*.ts
+                                              →  linkle-web/src/contracts/generated/*.ts
 ```
 
 **契约永远不能手改**。改动路径：
@@ -372,7 +372,7 @@ backend-go/internal/contractspec/generate.go  →  contracts/ws/*.json, contract
 | `internal/contractspec/frontend.go:253` | `PlayableMusic` 契约行同步 | 生成 TS 同步 |
 | `internal/httpapi/queue_payload.go` | `QueueItem` payload 增加 `preferredStream` | 队列契约 |
 | `contracts/ws/*.schema.json` | 自动重生成 | — |
-| `music-party-web/src/contracts/generated/models.ts` | 自动重生成 | — |
+| `linkle-web/src/contracts/generated/models.ts` | 自动重生成 | — |
 
 ### 3.3 向后兼容策略
 
@@ -522,7 +522,7 @@ YouTube 是当前唯一支持视频嵌入的平台，`native-video`（直链视�
 > ✅ **已于 Phase 1-D 完成（2026-11-29）**，以下为最终落地形态。
 
 ```
-修改 music-party-web/src/components/AudioEngine.vue：
+修改 linkle-web/src/components/AudioEngine.vue：
   - 按 resolvePlaybackEngine() 的结果分派到五个引擎之一
     - 'video-embed'       → VideoEmbedPlayerAdapter
     - 'native-video'      → NativeVideoPlayerAdapter
@@ -548,7 +548,7 @@ YouTube 是当前唯一支持视频嵌入的平台，`native-video`（直链视�
 ### 4.5 Step 5 · WatchParty MKV 播放器移植
 
 ```
-移植 web/lib/mkv/* → music-party-web/src/lib/mkv/     （~950 行，框架无关）
+移植 web/lib/mkv/* → linkle-web/src/lib/mkv/     （~950 行，框架无关）
 移植 web/components/mkv-player-adapter.tsx → Vue 组件
 ```
 
@@ -635,7 +635,7 @@ YouTube 是当前唯一支持视频嵌入的平台，`native-video`（直链视�
 
 ## 8. 给执行 Agent 的注意事项
 
-1. **契约禁手改**。所有 `contracts/**` 和 `music-party-web/src/contracts/generated/**` 都由 `contractgen` 生成。改 Go 源码 → 重跑生成器 → 校验。
+1. **契约禁手改**。所有 `contracts/**` 和 `linkle-web/src/contracts/generated/**` 都由 `contractgen` 生成。改 Go 源码 → 重跑生成器 → 校验。
 2. **先跑基线**。改动前先执行：
    ```powershell
    cd backend-go

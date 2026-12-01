@@ -174,7 +174,7 @@ cd backend-go
 前端：
 
 ```bash
-cd music-party-web
+cd linkle-web
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
@@ -206,7 +206,7 @@ Netease / Bilibili / YouTube / SoundCloud / Local / Subsonic
 ```
 
 - Go 拥有 HTTP、WebSocket、环境变量和后续 SQLite migration 的契约。
-- 生成的 TypeScript 类型位于 `music-party-web/src/contracts/generated/`，禁止手工修改。
+- 生成的 TypeScript 类型位于 `linkle-web/src/contracts/generated/`，禁止手工修改。
 - TanStack Vue Query 管理 HTTP 服务端资源；Pinia 管理会话、当前房间、实时状态、本地音频、布局和偏好。
 - 根目录 `Dockerfile` 是唯一镜像定义，容器内包含 Go 应用、静态前端、`dbcheck`、`dbsnapshot`、FFmpeg 和 yt-dlp。
 
@@ -242,7 +242,9 @@ Netease / Bilibili / YouTube / SoundCloud / Local / Subsonic
 
 ## License
 
-上游项目说明为 MIT License，但当前仓库根目录尚未包含独立 `LICENSE` 文件。在补齐许可证文件前，请不要把 README 中的说明视为完整的法律授权文本。
+本项目以 MIT License 发布，许可证全文见仓库根目录的 [`LICENSE`](LICENSE)。
+
+上游 `PluvIIter/MusicParty` 与 `EveElseIf/MusicParty` 均未提供 `LICENSE` 文件，仅在 README 中声明 MIT；本仓库补齐了许可证全文以满足 MIT 的署名义务。血缘链与各部分归属的完整说明见 [`NOTICE`](NOTICE)。
 
 ---
 
@@ -416,7 +418,7 @@ cd backend-go
 Frontend:
 
 ```bash
-cd music-party-web
+cd linkle-web
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
@@ -448,7 +450,7 @@ Netease / Bilibili / YouTube / SoundCloud / Local / Subsonic
 ```
 
 - Go owns the HTTP, WebSocket, environment variable, and future SQLite migration contracts.
-- Generated TypeScript types live in `music-party-web/src/contracts/generated/`; do not edit them by hand.
+- Generated TypeScript types live in `linkle-web/src/contracts/generated/`; do not edit them by hand.
 - TanStack Vue Query manages HTTP server resources; Pinia manages sessions, the current room, realtime state, local audio, layout, and preferences.
 - The root `Dockerfile` is the only image definition. The container includes the Go application, static frontend, `dbcheck`, `dbsnapshot`, FFmpeg, and yt-dlp.
 
@@ -484,4 +486,6 @@ The current maintenance branch is `NRT-Base`. The Java backend, Maven build, and
 
 ## License
 
-The upstream project states that it is licensed under the MIT License, but this repository currently has no separate root `LICENSE` file. Until one is added, do not treat this README statement as a complete legal grant.
+This project is released under the MIT License. The full license text is in [`LICENSE`](LICENSE) at the repository root.
+
+The upstream repositories `PluvIIter/MusicParty` and `EveElseIf/MusicParty` shipped no `LICENSE` file and only stated MIT in their READMEs. This repository adds the missing license text to satisfy the MIT attribution requirement. The full lineage and the attribution of each part are documented in [`NOTICE`](NOTICE).

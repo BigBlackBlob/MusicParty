@@ -26,9 +26,9 @@ import (
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/platform/netease"
 	qqplatform "github.com/BigBlackBlob/MusicParty/backend-go/internal/platform/qq"
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/platform/soundcloud"
-	"github.com/BigBlackBlob/MusicParty/backend-go/internal/platform/subsonic"
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/platform/youtube"
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/realtime"
+	securitycompat "github.com/BigBlackBlob/MusicParty/backend-go/internal/security"
 	storesqlite "github.com/BigBlackBlob/MusicParty/backend-go/internal/store/sqlite"
 	wsruntime "github.com/BigBlackBlob/MusicParty/backend-go/internal/ws"
 )
@@ -75,7 +75,7 @@ func run() error {
 			}
 		}()
 	}
-	neteaseCookie, bilibiliCookie, navidromeAllowedUsers, soundcloudToken, qqCookie, err := loadPlatformSettings(applicationContext, cfg, databaseStore)
+	neteaseCookie, bilibiliCookie, soundcloudToken, qqCookie, err := loadPlatformSettings(applicationContext, cfg, databaseStore)
 	if err != nil {
 		return err
 	}
@@ -93,8 +93,6 @@ func run() error {
 		youtube.New(platformClient, cfg.Platforms.YouTube.Enabled, cfg.Platforms.YouTube.APIKey, cfg.Platforms.YouTube.MaxResults, cfg.Platforms.YouTube.YTDLPPath),
 		soundcloudService,
 		qqService,
-		subsonic.New(platformClient, subsonic.Config{ID: "navidrome", BaseURL: cfg.Platforms.Navidrome.BaseURL, Username: cfg.Platforms.Navidrome.Username, Password: cfg.Platforms.Navidrome.Password, Client: cfg.Platforms.Navidrome.Client, Version: cfg.Platforms.Navidrome.APIVersion, ProxyPrefix: "/api/navidrome/cover", Enabled: cfg.Platforms.Navidrome.Enabled}),
-		subsonic.New(platformClient, subsonic.Config{ID: "subsonic-" + cfg.Platforms.Squidify.ID + "@lounge", Label: cfg.Platforms.Squidify.Label, RoomID: "lounge", BaseURL: cfg.Platforms.Squidify.BaseURL, Username: cfg.Platforms.Squidify.Username, Password: cfg.Platforms.Squidify.Password, Client: cfg.Platforms.Squidify.Client, Version: cfg.Platforms.Squidify.APIVersion, ProxyPrefix: "/api/subsonic/lounge/" + cfg.Platforms.Squidify.ID + "/cover", Enabled: cfg.Platforms.Squidify.Enabled}),
 	}
 	if databaseStore != nil && cfg.LocalLibrary.Enabled {
 		services = append(services, localplatform.New(storesqlite.NewLocalTrackRepository(databaseStore)))
@@ -188,18 +186,12 @@ func run() error {
 		// SoundCloud audio may only be cached for the session that requested
 		// it, so it is kept in its own short-lived cache.
 		platformAPI.SetSoundCloudCache(soundCloudCache)
-		platformAPI.SetAccess("navidrome", httpapi.PlatformAccess(accountService, navidromeAllowedUsers))
-		platformAPI.SetAccess("subsonic-"+cfg.Platforms.Squidify.ID+"@lounge", httpapi.PlatformAccess(accountService, cfg.Platforms.Squidify.AllowedUsers))
+		if err := seedNavidromeSource(applicationContext, cfg, databaseStore); err != nil {
+			return err
+		}
 		dynamicServices, dynamicAccess, loadErr := loadSubsonicServices(applicationContext, databaseStore, platformClient)
 		if loadErr != nil {
 			return fmt.Errorf("load Subsonic sources: %w", loadErr)
-		}
-		// A persisted source is authoritative even when all its bindings were
-		// removed. Do not resurrect its lounge binding from environment defaults.
-		if _, err := storesqlite.NewSubsonicSourceRepository(databaseStore).FindByID(applicationContext, cfg.Platforms.Squidify.ID); err == nil {
-			platformAPI.Unregister("subsonic-" + cfg.Platforms.Squidify.ID + "@lounge")
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("find configured Subsonic source: %w", err)
 		}
 		for _, service := range dynamicServices {
 			platformAPI.Register(service)
@@ -349,33 +341,75 @@ func openDatabase(ctx context.Context, cfg config.Config) (*storesqlite.Store, e
 	return store, nil
 }
 
-func loadPlatformSettings(ctx context.Context, cfg config.Config, store *storesqlite.Store) (string, string, string, string, string, error) {
+func loadPlatformSettings(ctx context.Context, cfg config.Config, store *storesqlite.Store) (string, string, string, string, error) {
 	neteaseCookie := cfg.Platforms.Netease.Cookie
 	bilibiliCookie := cfg.Platforms.Bilibili.Sessdata
-	navidromeAllowedUsers := cfg.Platforms.Navidrome.AllowedUsers
 	soundcloudToken := ""
 	qqCookie := ""
 	if store == nil {
-		return neteaseCookie, bilibiliCookie, navidromeAllowedUsers, soundcloudToken, qqCookie, nil
+		return neteaseCookie, bilibiliCookie, soundcloudToken, qqCookie, nil
 	}
 	settings := storesqlite.NewSiteSettingRepository(store)
 	var err error
 	if neteaseCookie, err = settingOrDefault(ctx, settings, "netease.cookie", neteaseCookie); err != nil {
-		return "", "", "", "", "", fmt.Errorf("load Netease cookie setting: %w", err)
+		return "", "", "", "", fmt.Errorf("load Netease cookie setting: %w", err)
 	}
 	if bilibiliCookie, err = settingOrDefault(ctx, settings, "bilibili.sessdata", bilibiliCookie); err != nil {
-		return "", "", "", "", "", fmt.Errorf("load Bilibili cookie setting: %w", err)
+		return "", "", "", "", fmt.Errorf("load Bilibili cookie setting: %w", err)
 	}
 	if soundcloudToken, err = settingOrDefault(ctx, settings, "soundcloud.token", ""); err != nil {
-		return "", "", "", "", "", fmt.Errorf("load SoundCloud token setting: %w", err)
+		return "", "", "", "", fmt.Errorf("load SoundCloud token setting: %w", err)
 	}
 	if qqCookie, err = settingOrDefault(ctx, settings, "qq.cookie", ""); err != nil {
-		return "", "", "", "", "", fmt.Errorf("load QQ Music cookie setting: %w", err)
+		return "", "", "", "", fmt.Errorf("load QQ Music cookie setting: %w", err)
 	}
-	if navidromeAllowedUsers, err = settingValue(ctx, settings, "navidrome.allowed-users", navidromeAllowedUsers); err != nil {
-		return "", "", "", "", "", fmt.Errorf("load Navidrome allowed users setting: %w", err)
+	return neteaseCookie, bilibiliCookie, soundcloudToken, qqCookie, nil
+}
+
+// seedNavidromeSource creates the built-in Navidrome source on a fresh
+// database. The environment only seeds: once the row exists the database is
+// authoritative, so later edits in the admin panel are not overwritten on the
+// next start.
+func seedNavidromeSource(ctx context.Context, cfg config.Config, store *storesqlite.Store) error {
+	seed := cfg.Platforms.Subsonic
+	if !seed.Enabled || store == nil {
+		return nil
 	}
-	return neteaseCookie, bilibiliCookie, navidromeAllowedUsers, soundcloudToken, qqCookie, nil
+	if seed.BaseURL == "" || seed.Username == "" || seed.Password == "" {
+		return nil
+	}
+	repository := storesqlite.NewSubsonicSourceRepository(store)
+	if _, err := repository.FindByID(ctx, httpapi.NavidromeSourceID); err == nil {
+		return nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("find Navidrome source: %w", err)
+	}
+	siteSecret, err := store.CredentialKey(ctx)
+	if err != nil {
+		return fmt.Errorf("load site secret for Navidrome seed: %w", err)
+	}
+	password, err := securitycompat.EncryptSubsonicCredential(seed.Password, siteSecret)
+	if err != nil {
+		return fmt.Errorf("encrypt Navidrome password: %w", err)
+	}
+	now := time.Now().UnixMilli()
+	allowed := seed.AllowedUsers
+	source := storesqlite.SubsonicSource{ID: httpapi.NavidromeSourceID, Label: defaultString(seed.Label, "Navidrome"),
+		BaseURL: strings.TrimRight(seed.BaseURL, "/"), Username: seed.Username, Password: password,
+		Client: defaultString(seed.Client, "musicparty"), APIVersion: defaultString(seed.APIVersion, "1.16.1"),
+		AllowedUsers: &allowed, Enabled: true, System: true, CreatedAt: now, UpdatedAt: now}
+	// The built-in source is global, so it has no room binding.
+	if err := repository.Upsert(ctx, source); err != nil {
+		return fmt.Errorf("seed Navidrome source: %w", err)
+	}
+	return nil
+}
+
+func defaultString(value, fallback string) string {
+	if strings.TrimSpace(value) == "" {
+		return fallback
+	}
+	return value
 }
 
 func newProxyClient() *http.Client {
@@ -465,17 +499,6 @@ func settingOrDefault(ctx context.Context, repository *storesqlite.SiteSettingRe
 	}
 	now := time.Now().UnixMilli()
 	if err := repository.Upsert(ctx, storesqlite.SiteSetting{Key: key, Value: &fallback, Secret: true, UpdatedAt: now}); err != nil {
-		return "", err
-	}
-	return fallback, nil
-}
-
-func settingValue(ctx context.Context, repository *storesqlite.SiteSettingRepository, key, fallback string) (string, error) {
-	value, err := repository.FindValue(ctx, key)
-	if err == nil && value != nil {
-		return *value, nil
-	}
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
 	return fallback, nil

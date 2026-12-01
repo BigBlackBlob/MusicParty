@@ -33,7 +33,7 @@ cd backend-go
 Frontend:
 
 ```bash
-cd music-party-web
+cd linkle-web
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
@@ -53,7 +53,7 @@ On Windows, compare visual baselines in the default headless mode, then run desk
 
 ```powershell
 $env:E2E_BASE_URL = 'http://127.0.0.1:18848'
-cd music-party-web
+cd linkle-web
 pnpm test:e2e
 pnpm test:e2e --headed --grep 'desktop playback clock'
 ```

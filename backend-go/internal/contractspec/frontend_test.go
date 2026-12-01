@@ -2,6 +2,8 @@ package contractspec
 
 import (
 	"encoding/json"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -31,7 +33,7 @@ func TestGoFrontendSchemasHaveConcretePayloads(t *testing.T) {
 }
 
 func TestGeneratedFrontendTypesAreStrictAndVersioned(t *testing.T) {
-	files := goFrontendFiles()
+	files := goFrontendFiles(DefaultLayout())
 	require.Len(t, files, 7)
 
 	for _, file := range files {
@@ -43,5 +45,24 @@ func TestGeneratedFrontendTypesAreStrictAndVersioned(t *testing.T) {
 			require.NoError(t, json.Unmarshal(file.Content, &value))
 			require.Equal(t, frontendContractVersion, value["version"])
 		}
+	}
+}
+
+// TestLayoutFileDrivesGeneratedPaths guards the repository layout file: the
+// generator must follow it instead of hard-coding the frontend directory.
+func TestLayoutFileDrivesGeneratedPaths(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	require.True(t, ok)
+	repositoryRoot := filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", ".."))
+
+	layout, err := LoadLayout(repositoryRoot)
+	require.NoError(t, err)
+	require.NotEmpty(t, layout.FrontendRoot)
+	require.NotEmpty(t, layout.FrontendGenerated)
+
+	files := goFrontendFiles(layout)
+	for _, generated := range files {
+		require.True(t, strings.HasPrefix(generated.Path, layout.ContractsRoot+"/") || strings.HasPrefix(generated.Path, layout.FrontendRoot+"/"),
+			"generated path %q is outside the configured roots", generated.Path)
 	}
 }

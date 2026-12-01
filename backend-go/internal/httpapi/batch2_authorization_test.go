@@ -18,6 +18,7 @@ import (
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/observability"
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/platform"
 	"github.com/BigBlackBlob/MusicParty/backend-go/internal/realtime"
+	securitycompat "github.com/BigBlackBlob/MusicParty/backend-go/internal/security"
 	storesqlite "github.com/BigBlackBlob/MusicParty/backend-go/internal/store/sqlite"
 	wsruntime "github.com/BigBlackBlob/MusicParty/backend-go/internal/ws"
 	"github.com/coder/websocket"
@@ -63,6 +64,7 @@ func TestPlatformAllowlistLiveUpdateMatchesReload(t *testing.T) {
 	insertStage5User(t, store, "admin-token", "admin", "PLATFORM_ADMIN")
 	insertStage5User(t, store, "member-token", "member", "MEMBER")
 	insertStage5User(t, store, "disabled-token", "disabled", "MEMBER")
+	insertStage5Room(t, store, "lounge", "PUBLIC", 0)
 	require.NoError(t, store.Write(context.Background(), func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "update user_account set enabled=0 where public_id='disabled'")
 		return err
@@ -73,16 +75,29 @@ func TestPlatformAllowlistLiveUpdateMatchesReload(t *testing.T) {
 	platforms := NewPlatformAPI(cfg, &restrictedFixture{})
 	admin := NewAdminAPI(store, accounts, platform.NewClient(0), platforms)
 	handler := NewHandler(cfg, slog.Default(), observability.NewHealth(), observability.NewMetrics(), admin)
+
+	// The built-in Navidrome source is a normal Subsonic source row; it is
+	// global, so it has no room binding, and its allowlist lives on the row.
+	repository := storesqlite.NewSubsonicSourceRepository(store)
+	siteSecret, err := admin.siteSecret(context.Background())
+	require.NoError(t, err)
+	encrypted, err := securitycompat.EncryptSubsonicCredential("password", siteSecret)
+	require.NoError(t, err)
+	empty := ""
+	require.NoError(t, repository.Upsert(context.Background(), storesqlite.SubsonicSource{
+		ID: NavidromeSourceID, Label: "Navidrome", BaseURL: "https://example.invalid", Username: "u",
+		Password: encrypted, Client: "musicparty", APIVersion: "1.16.1", AllowedUsers: &empty,
+		Enabled: true, System: true, CreatedAt: 1, UpdatedAt: 1,
+	}))
+
 	for _, allowed := range []string{"*", guest.PublicID, "MEMBER", "nobody"} {
 		t.Run(allowed, func(t *testing.T) {
-			empty := ""
-			require.NoError(t, storesqlite.NewSiteSettingRepository(store).Upsert(context.Background(), storesqlite.SiteSetting{Key: "navidrome.allowed-users", Value: &empty, UpdatedAt: time.Now().UnixMilli()}))
 			response := batch2Request(handler, http.MethodPost, "/api/admin/navidrome-access/grant", `{"userName":"`+allowed+`"}`, "admin-token", "")
 			require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-			saved, err := storesqlite.NewSiteSettingRepository(store).FindValue(context.Background(), "navidrome.allowed-users")
+			saved, err := repository.FindByID(context.Background(), NavidromeSourceID)
 			require.NoError(t, err)
-			require.NotNil(t, saved)
-			reloaded := PlatformAccess(accounts, *saved)
+			require.NotNil(t, saved.AllowedUsers)
+			reloaded := PlatformAccess(accounts, *saved.AllowedUsers)
 			for _, test := range []struct {
 				token string
 				want  bool

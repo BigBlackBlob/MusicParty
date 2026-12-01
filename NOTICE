@@ -1,0 +1,44 @@
+# NOTICE
+
+This project is a fork of an upstream open-source project. It is distributed
+under the MIT License; see [LICENSE](LICENSE) for the full license text.
+
+## Lineage
+
+This repository descends from three upstream projects, in order:
+
+| # | Repository | License status at time of writing |
+|---|---|---|
+| 1 | [EveElseIf/MusicParty](https://github.com/EveElseIf/MusicParty) — original C# implementation | No `LICENSE` file; no license section in the README |
+| 2 | [PluvIIter/MusicParty](https://github.com/PluvIIter/MusicParty) — Java rewrite | No `LICENSE` file; README states "MIT License" without the license text |
+| 3 | [BigBlackBlob/MusicParty](https://github.com/BigBlackBlob/MusicParty) — Go/Vue fork, this repository's origin | No `LICENSE` file; inherited the "MIT License" README statement |
+
+None of the three upstream repositories included the MIT license text in a
+`LICENSE` file. Their READMEs state MIT (repositories 2 and 3); repository 1
+states no license at all. This fork adopts the MIT License as its own license
+and provides the previously missing license text, satisfying the MIT
+attribution requirement for the inherited code.
+
+## Contributions in this fork
+
+The Go backend, the generated HTTP/WebSocket contracts, the playback engine
+abstraction, the Docker packaging and the operational documentation were
+written for this fork and are covered by the MIT License above. They are not
+part of any upstream release.
+
+The Vue frontend, the bilingual interface copy and the visual language derive
+from upstream work and remain attributed to their original authors through the
+MIT License.
+
+## Third-party components
+
+This project depends on third-party Go modules, npm packages, and container
+images. Those components keep their own licenses and are not covered by this
+file. See each dependency's own distribution for its terms.
+
+## Trademark and content notice
+
+"MusicParty" and "Linkle" are used to identify this software. Third-party
+music platform names, logos and APIs referenced in the documentation belong to
+their respective owners. This project is not endorsed by any music platform,
+and it makes no claim over the copyright of the media it can reach.

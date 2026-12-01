@@ -38,11 +38,18 @@ build/
 /music_party/backups/
 /backend-go/bin/
 /backend-go/data/
+# The Go backend creates its media cache relative to its working directory,
+# so the cache lands inside backend-go/ (and linkle-web/ for the preview
+# server) instead of the repository root.
+/backend-go/cached_media/
+/backend-go/cached_media_soundcloud/
+/linkle-web/cached_media/
+/linkle-web/cached_media_soundcloud/
 __pycache__/
 /backend-go/coverage.out
 /playwright-acceptance.png
-/music-party-web/playwright-report/
-/music-party-web/test-results/
+/linkle-web/playwright-report/
+/linkle-web/test-results/
 
 # dependency trees and tool scratch output (never commit)
 /qq-music-sidecar/node_modules/
@@ -52,6 +59,11 @@ __pycache__/
 
 # local UI baseline screenshot dumps (never commit)
 /docs/assets/ui-baseline/
+
+# temp-html holds committed design documents, so only the transient
+# dev-server logs inside it are ignored.
+/temp-html/*.log
+/temp-html/*.err
 
 # local runtime data, scratch and captured cookies (never commit)
 /.env

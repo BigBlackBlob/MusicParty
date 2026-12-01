@@ -2,7 +2,7 @@
 *.cmd text eol=crlf
 /contracts/** text eol=lf
 /backend-go/** text eol=lf
-/music-party-web/src/contracts/generated/** text eol=lf
+/linkle-web/src/contracts/generated/** text eol=lf
 /.github/workflows/go-backend*.yml text eol=lf
 /start-dev.sh text eol=lf
 /start-netease-api.sh text eol=lf

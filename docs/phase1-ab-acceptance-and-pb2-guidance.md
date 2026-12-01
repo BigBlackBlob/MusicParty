@@ -89,7 +89,7 @@ if track := r.state.CurrentMusic; r.prepareYouTube != nil && track != nil && tra
 **根本原因**：前端播放器分派逻辑只认 `youtube-embed`：
 
 ```js
-// music-party-web/src/utils/audioEngine.ts
+// linkle-web/src/utils/audioEngine.ts
 export function shouldUseYouTubeEmbed(input: {
   platform: string | undefined
   playerType: string | undefined
@@ -134,7 +134,7 @@ export function shouldUseYouTubeEmbed(input: {
 
 **方案**（二选一，推荐 A）：
 
-**方案 A**（推荐）：在 `music-party-web/src/utils/audioEngine.ts` 中，把 `video-embed` 也视为 YouTube embed 通道
+**方案 A**（推荐）：在 `linkle-web/src/utils/audioEngine.ts` 中，把 `video-embed` 也视为 YouTube embed 通道
 ```js
 // utils/audioEngine.ts
 export function shouldUseYouTubeEmbed(input: {

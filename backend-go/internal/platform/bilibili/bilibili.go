@@ -359,34 +359,8 @@ func (*Service) AlbumSongs(context.Context, string) ([]platform.Music, error) {
 	return []platform.Music{}, nil
 }
 func (s *Service) StreamURL(ctx context.Context, bvid string) (string, error) {
-	var view struct {
-		Code int `json:"code"`
-		Data struct {
-			CID int64 `json:"cid"`
-		} `json:"data"`
-	}
-	if err := s.client.JSON(ctx, s.baseURL+"/x/web-interface/view?"+url.Values{"bvid": {bvid}}.Encode(), s.headers(), &view); err != nil {
-		return "", err
-	}
-	if view.Code != 0 || view.Data.CID == 0 {
-		return "", errors.New("bilibili video metadata is unavailable")
-	}
-	var play struct {
-		Code int `json:"code"`
-		Data struct {
-			Dash struct {
-				Audio []struct {
-					BaseURL string   `json:"baseUrl"`
-					Backup  []string `json:"backupUrl"`
-				} `json:"audio"`
-			} `json:"dash"`
-			DURL []struct {
-				URL string `json:"url"`
-			} `json:"durl"`
-		} `json:"data"`
-	}
-	query := url.Values{"bvid": {bvid}, "cid": {strconv.FormatInt(view.Data.CID, 10)}, "fnval": {"16"}, "qn": {"64"}}
-	if err := s.client.JSON(ctx, s.baseURL+"/x/player/playurl?"+query.Encode(), s.headers(), &play); err != nil {
+	play, err := s.fetchPlayURL(ctx, bvid)
+	if err != nil {
 		return "", err
 	}
 	if len(play.Data.Dash.Audio) > 0 {
@@ -397,6 +371,114 @@ func (s *Service) StreamURL(ctx context.Context, bvid string) (string, error) {
 	}
 	return "", errors.New("bilibili audio URL is unavailable")
 }
+
+// VideoStreamURL resolves the DASH video rendition for a Bilibili video.
+// The audio and video tracks are separate streams, so the audio URL cannot
+// be reused for picture. The returned URL is short-lived and must not be
+// handed to the browser directly: Bilibili rejects requests without a
+// matching Referer.
+func (s *Service) VideoStreamURL(ctx context.Context, bvid string) (string, error) {
+	play, err := s.fetchPlayURL(ctx, bvid)
+	if err != nil {
+		return "", err
+	}
+	if track, ok := selectVideoTrack(play.Data.Dash.Video); ok {
+		return track, nil
+	}
+	// Older uploads still ship a combined MP4 rendition, where the same URL
+	// carries both picture and sound.
+	if len(play.Data.DURL) > 0 {
+		return play.Data.DURL[0].URL, nil
+	}
+	return "", errors.New("bilibili video URL is unavailable")
+}
+
+// dashTrack is one DASH rendition. Bilibili labels every rendition with a
+// codec identifier, and only AVC plays in every browser.
+type dashTrack struct {
+	BaseURL string `json:"baseUrl"`
+	CodecID int    `json:"codecid"`
+	Width   int    `json:"width"`
+	Height  int    `json:"height"`
+}
+
+// codecAVC is the H.264 codec identifier. AV1 and HEVC are still refused by
+// some of the browsers this client supports, so they are only used when no
+// AVC rendition exists.
+const codecAVC = 7
+
+// selectVideoTrack picks the rendition a browser can actually play. AVC wins
+// over the newer codecs, because a high-resolution HEVC stream would leave
+// the browser without any picture at all. Among equally playable codecs the
+// largest picture wins.
+func selectVideoTrack(tracks []dashTrack) (string, bool) {
+	best := ""
+	bestCodec := 0
+	bestPixels := 0
+	for _, track := range tracks {
+		if track.BaseURL == "" {
+			continue
+		}
+		codec := track.CodecID
+		pixels := track.Width * track.Height
+		if best == "" {
+			best, bestCodec, bestPixels = track.BaseURL, codec, pixels
+			continue
+		}
+		if codec != bestCodec {
+			// Only AVC displaces another codec. A non-AVC rendition never
+			// replaces an AVC one, whatever its resolution.
+			if codec == codecAVC && bestCodec != codecAVC {
+				best, bestCodec, bestPixels = track.BaseURL, codec, pixels
+			}
+			continue
+		}
+		if pixels > bestPixels {
+			best, bestPixels = track.BaseURL, pixels
+		}
+	}
+	return best, best != ""
+}
+
+// playURLResponse holds the parts of the playurl payload that both the audio
+// and the video resolution need.
+type playURLResponse struct {
+	Code int `json:"code"`
+	Data struct {
+		Dash struct {
+			Audio []dashTrack `json:"audio"`
+			Video []dashTrack `json:"video"`
+		} `json:"dash"`
+		DURL []struct {
+			URL string `json:"url"`
+		} `json:"durl"`
+	} `json:"data"`
+}
+
+// fetchPlayURL resolves the stream locations for a video. The DASH payload
+// carries the audio and the video track in separate lists, so both are
+// decoded here and each caller picks the list it needs.
+func (s *Service) fetchPlayURL(ctx context.Context, bvid string) (playURLResponse, error) {
+	var play playURLResponse
+	var view struct {
+		Code int `json:"code"`
+		Data struct {
+			CID int64 `json:"cid"`
+		} `json:"data"`
+	}
+	if err := s.client.JSON(ctx, s.baseURL+"/x/web-interface/view?"+url.Values{"bvid": {bvid}}.Encode(), s.headers(), &view); err != nil {
+		return play, err
+	}
+	if view.Code != 0 || view.Data.CID == 0 {
+		return play, errors.New("bilibili video metadata is unavailable")
+	}
+	query := url.Values{"bvid": {bvid}, "cid": {strconv.FormatInt(view.Data.CID, 10)}, "fnval": {"16"}, "qn": {"64"}}
+	if err := s.client.JSON(ctx, s.baseURL+"/x/player/playurl?"+query.Encode(), s.headers(), &play); err != nil {
+		return play, err
+	}
+	return play, nil
+}
+
 func (*Service) CoverURL(context.Context, string) (string, error) { return "", nil }
 func (s *Service) SearchUsers(ctx context.Context, keyword string) ([]platform.User, error) {
 	if strings.TrimSpace(s.credential()) == "" {

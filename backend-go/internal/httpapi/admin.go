@@ -297,6 +297,10 @@ func (api *AdminAPI) grantNavidrome(w http.ResponseWriter, r *http.Request) erro
 func (api *AdminAPI) revokeNavidrome(w http.ResponseWriter, r *http.Request) error {
 	return api.updateNavidrome(w, r, false)
 }
+
+// updateNavidrome grants or revokes access to the built-in Navidrome source.
+// The allowlist lives on the source row itself, so it is edited in the same
+// place as every other Subsonic source and stays authoritative across restarts.
 func (api *AdminAPI) updateNavidrome(w http.ResponseWriter, r *http.Request, grant bool) error {
 	var request struct {
 		UserName string `json:"userName"`
@@ -307,21 +311,33 @@ func (api *AdminAPI) updateNavidrome(w http.ResponseWriter, r *http.Request, gra
 	if !api.admin(r) {
 		return accessDenied(w)
 	}
-	repository := storesqlite.NewSiteSettingRepository(api.store)
-	setting, err := repository.FindValue(r.Context(), "navidrome.allowed-users")
-	current := ""
-	if err == nil && setting != nil {
-		current = *setting
-	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+	api.sourcesMu.Lock()
+	defer api.sourcesMu.Unlock()
+	ctx := context.WithoutCancel(r.Context())
+	siteSecret, err := api.siteSecret(ctx)
+	if err != nil {
+		return err
+	}
+	repository := storesqlite.NewSubsonicSourceRepository(api.store)
+	source, err := repository.FindByID(ctx, NavidromeSourceID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return badRequest("Navidrome is not configured")
+		}
 		return err
 	}
 	names := map[string]struct{}{}
-	for _, name := range strings.Split(current, ",") {
-		if value := strings.ToLower(strings.TrimSpace(name)); value != "" {
-			names[value] = struct{}{}
+	if source.AllowedUsers != nil {
+		for _, name := range strings.Split(*source.AllowedUsers, ",") {
+			if value := strings.ToLower(strings.TrimSpace(name)); value != "" {
+				names[value] = struct{}{}
+			}
 		}
 	}
 	name := strings.ToLower(strings.TrimSpace(request.UserName))
+	if name == "" {
+		return badRequest("userName is required")
+	}
 	if grant {
 		names[name] = struct{}{}
 	} else {
@@ -332,10 +348,17 @@ func (api *AdminAPI) updateNavidrome(w http.ResponseWriter, r *http.Request, gra
 		values = append(values, value)
 	}
 	joined := strings.Join(values, ",")
-	if err := repository.Upsert(r.Context(), storesqlite.SiteSetting{Key: "navidrome.allowed-users", Value: &joined, UpdatedAt: time.Now().UnixMilli()}); err != nil {
+	source.AllowedUsers = &joined
+	source.UpdatedAt = time.Now().UnixMilli()
+	if err := repository.Upsert(ctx, *source); err != nil {
 		return err
 	}
-	api.platforms.SetAccess("navidrome", PlatformAccess(api.accounts, joined))
+	// Republish the source so the running registry picks up the new allowlist.
+	runtimePassword, err := securitycompat.DecryptSubsonicCredential(source.Password, siteSecret)
+	if err != nil {
+		return err
+	}
+	api.platforms.replaceSubsonicSource(api.client, api.accounts, *source, nil, runtimePassword)
 	writeJSON(w, map[string]string{"message": "NAVIDROME ACCESS UPDATED"})
 	return nil
 }

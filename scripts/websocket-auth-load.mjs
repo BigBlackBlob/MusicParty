@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import WebSocket from '../music-party-web/node_modules/ws/wrapper.mjs';
+import WebSocket from '../linkle-web/node_modules/ws/wrapper.mjs';
 import { performance } from 'node:perf_hooks';
 
 const count = Number(process.argv[2] ?? 10);

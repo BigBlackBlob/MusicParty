@@ -25,14 +25,36 @@ MUSIC_PARTY_IMAGE=crpi-533x5q1t88ew0x21.cn-hangzhou.personal.cr.aliyuncs.com/nrt
 
 ## Permissions
 
-`NAVIDROME_ALLOWED_USERS` is a compatibility allowlist for persistent MusicParty accounts. Platform-administrator configuration and room capabilities remain the authoritative management boundary.
+Navidrome is a built-in Subsonic source that is stored in the database and
+managed from the admin panel, exactly like the other Subsonic sources. Its
+allowlist lives on the source row and is edited through the admin panel or the
+`/api/admin/navidrome-access/grant` and `/api/admin/navidrome-access/revoke`
+endpoints. Platform-administrator configuration and room capabilities remain
+the authoritative management boundary.
 
 Rules:
 
 - Only non-guest MusicParty users can use Navidrome.
 - Account names are trimmed and matched case-insensitively.
-- Empty `NAVIDROME_ALLOWED_USERS` means no regular user can use Navidrome, even when `NAVIDROME_ENABLED=true`.
+- An empty allowlist means no regular user can use Navidrome, even when the source is enabled.
 - The admin password does not grant Navidrome access.
+
+### Environment variables are a seed only
+
+`NAVIDROME_*` variables are read **only when the database has no Navidrome
+source yet**. On the first start they create the built-in source row. From that
+moment the database is authoritative:
+
+- Changing `NAVIDROME_ALLOWED_USERS` in the environment no longer affects the
+  running site; the value stored on the source row wins.
+- The credentials, label and allowlist are edited in the admin panel
+  ("Subsonic 源管理"), not in the environment.
+- To re-seed from the environment, delete the Navidrome source row from the
+  database first.
+
+This replaces the previous behaviour, where the database setting silently
+overrode the environment for the allowlist while the environment still
+controlled the credentials.
 
 ## Access boundaries
 

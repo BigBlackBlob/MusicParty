@@ -1,0 +1,623 @@
+import { onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
+import { isUserGestureRequiredError } from '../utils/audioPlayback'
+import { getEffectiveVolume } from '../utils/playbackVolume'
+import type { PlaybackEngineHost, PlaybackErrorCode } from '../domains/playback/playbackEngine'
+
+const TRANSITION_FADE_MS = 1500
+const STALLED_L1_SOFT_WAIT_MS = 2500
+const STALLED_L2_SOFT_RETRY_MS = 3000
+const STALLED_L3_HARD_RELOAD_MS = 5000
+const STALLED_RETRY_DELAY_MS = 800
+const STALLED_MAX_RETRIES = 2
+
+// 分级软重试：L1 软等待 → L2 软重试(保留缓冲) → L3 硬重载
+// L1: 卡住后只显示缓冲遮罩，不动 audio，给浏览器自我恢复的机会
+const SUPPORTED_TRANSITION_PLATFORMS = new Set(['netease', 'bilibili'])
+
+/**
+ * The error name of a thrown value.
+ *
+ * The media element rejects with a `DOMException`, but polyfills and test
+ * doubles may throw a plain object. Reading the name directly keeps the
+ * original behaviour of matching on `name` alone.
+ */
+function errorName(error: unknown): string | undefined {
+  return (error as { name?: unknown } | null | undefined)?.name as string | undefined
+}
+
+export interface NativeAudioEngineOptions {
+  /** The media element the engine drives. */
+  audioRef: Ref<HTMLAudioElement | null>
+  /** The room playback surface. */
+  player: PlaybackEngineHost
+  /** The user's global volume, 0 to 1. */
+  userVolumeRef: Ref<number | undefined>
+  /** The per-platform volume offset in decibels. */
+  offsetDbRef: Ref<number | undefined>
+  /** Invoked when the native engine cannot play and the room should switch engines. */
+  onYouTubeFallback?: () => void
+}
+
+export interface NativeAudioEngine {
+  localProgress: Ref<number>
+  isBuffering: Ref<boolean>
+  bufferedMs: Ref<number>
+  isErrorState: Ref<boolean>
+  retryCount: Ref<number>
+  needsUserGesture: Ref<boolean>
+  safePlay: () => Promise<void>
+  handleError: () => void
+  checkAutoPlay: () => void
+  armStalledWatchdog: (reason: string, retryLevel?: number) => void
+  markPlaybackHealthy: () => void
+  isActuallyStalled: (reason: string) => boolean
+}
+
+/**
+ * Drives the native audio element for the room playback state.
+ *
+ * The engine owns everything the media element needs and nothing else: it
+ * reads the room through the host, and it reports progress back through the
+ * same host. It shares its type boundary with the YouTube iframe engine, so a
+ * change to the playback vocabulary breaks the type checker instead of
+ * silently drifting at runtime.
+ */
+export function useAudioEngine(options: NativeAudioEngineOptions): NativeAudioEngine {
+  const { audioRef, player, userVolumeRef, offsetDbRef, onYouTubeFallback } = options
+
+  const localProgress = ref(0)
+  const isBuffering = ref(false)
+  const bufferedMs = ref(0)
+  const retryCount = ref(0)
+  const isErrorState = ref(false)
+  const needsUserGesture = ref(false)
+  let syncTimer: ReturnType<typeof setInterval> | undefined
+  let wakeLock: WakeLockSentinel | null = null
+  let fadeGain = 1
+  let activeFadeToken = 0
+  let transitionFadeInPending = false
+  let stalledTimer: ReturnType<typeof setTimeout> | undefined
+  let stalledRetryCount = 0
+  // 重载音轨后用于恢复进度的目标位置，避免从 0 开始播放
+  let pendingResumePositionMs: number | null = null
+  // 跟踪所有重试相关的定时器，切歌/卸载时统一清理，避免在错误的音轨上 load()
+  const retryTimers = new Set<ReturnType<typeof setTimeout>>()
+  const scheduleRetry = (fn: () => void, delay: number): void => {
+    const id = setTimeout(() => {
+      retryTimers.delete(id)
+      fn()
+    }, delay)
+    retryTimers.add(id)
+  }
+  const clearRetryTimers = (): void => {
+    for (const id of retryTimers) {
+      clearTimeout(id)
+    }
+    retryTimers.clear()
+  }
+
+  // 读取媒体元素当前已缓冲到的时间（毫秒），用于在进度条上展示缓冲进度
+  const updateBufferedMs = (): void => {
+    const audio = audioRef.value
+    if (!audio) {
+      bufferedMs.value = 0
+      return
+    }
+    try {
+      const ranges = audio.buffered
+      if (!ranges || ranges.length === 0) return
+      const seekPos = audio.currentTime
+      let end = 0
+      for (let i = 0; i < ranges.length; i++) {
+        const start = ranges.start(i)
+        const stop = ranges.end(i)
+        if (start <= seekPos + 1 && stop > end) end = stop
+      }
+      if (!end) end = ranges.end(ranges.length - 1)
+      const durationMs = player.nowPlaying?.music?.duration || audio.duration * 1000 || 0
+      const candidateMs = end * 1000
+      bufferedMs.value = durationMs ? Math.max(0, Math.min(candidateMs, durationMs)) : candidateMs
+    } catch {
+      // buffered 访问偶尔会抛错，忽略
+    }
+  }
+
+  const clearStalledWatchdog = (): void => {
+    if (stalledTimer) clearTimeout(stalledTimer)
+    stalledTimer = undefined
+  }
+
+  const enterPlaybackErrorState = (reason: string): void => {
+    clearStalledWatchdog()
+    if (fallbackToYouTube()) return
+    isBuffering.value = false
+    isErrorState.value = true
+    audioRef.value?.pause()
+    console.warn('[Audio] playback stalled, pausing current track', {
+      reason,
+      readyState: audioRef.value?.readyState,
+      networkState: audioRef.value?.networkState,
+      platform: player.nowPlaying?.music?.platform,
+    })
+  }
+
+  // L3 硬重载：load() 清空缓冲、currentTime 归零，记下进度在 canplay 时恢复
+  const hardReloadSource = (reason: string): void => {
+    const audio = audioRef.value
+    if (!audio || !player.nowPlaying || player.isPaused) return
+    if (stalledRetryCount >= STALLED_MAX_RETRIES) {
+      enterPlaybackErrorState(reason)
+      return
+    }
+    stalledRetryCount++
+    clearStalledWatchdog()
+    const scheduledTrackId = player.nowPlaying?.music?.id
+    scheduleRetry(() => {
+      const currentAudio = audioRef.value
+      const currentTrackId = player.nowPlaying?.music?.id
+      if (!currentAudio || !player.nowPlaying || player.isPaused || isErrorState.value) return
+      if (scheduledTrackId !== currentTrackId) return
+      console.warn(`[Audio] L3 hard reload (${stalledRetryCount}/${STALLED_MAX_RETRIES})`, { reason })
+      // load() 会重置 currentTime 到 0，先记下目标进度以便 canplay 时恢复
+      pendingResumePositionMs = player.getCurrentProgress()
+      player.forceNextSyncSeek = true
+      currentAudio.load()
+      // canplay -> checkAutoPlay 会先恢复进度再播放，这里重新 arm 从 L1 开始
+      armStalledWatchdog(reason, 1)
+    }, STALLED_RETRY_DELAY_MS)
+  }
+
+  // L2 软重试：重新发同一个网络请求，保留 currentTime 和已缓冲区间
+  // 浏览器实现上会做 Range 续传请求补齐缓冲缺口，不丢已下载字节
+  const softRetrySource = (reason: string): void => {
+    const audio = audioRef.value
+    if (!audio || !player.nowPlaying || player.isPaused || isErrorState.value) return
+    console.warn(`[Audio] L2 soft retry (re-request, keep buffer)`, { reason })
+    try {
+      // 重新赋值 src 触发网络层重新请求，但浏览器会保留 buffered ranges
+      // 并按需发 Range 请求补齐，不重置 currentTime
+      void safePlay()
+    } catch (e) {
+      // 软重试失败，直接进 L3
+      console.warn('[Audio] L2 soft retry failed, escalating to L3', e)
+    }
+    // 软重试后 arm L3：若 STALLED_L3_HARD_RELOAD_MS 内没恢复，硬重载
+    armStalledWatchdog(reason, 3)
+  }
+
+  // 判断事件是否真的代表卡顿，避免 suspend 误判
+  // suspend 在浏览器"我下够了"时也会发，不是真卡
+  const isActuallyStalled = (reason: string): boolean => {
+    const audio = audioRef.value
+    if (!audio) return false
+    // emptied 通常是切歌/src 变化导致，不是网络卡顿
+    if (reason === 'emptied') return false
+    if (reason === 'suspend') {
+      // suspend 只在"还在加载但断流"时才算卡：readyState 不足 + 网络还在 loading
+      if (audio.readyState >= 4) return false // 已 HAVE_ENOUGH_DATA，是正常 suspend
+      if (audio.networkState !== HTMLMediaElement.NETWORK_LOADING) return false
+      return true
+    }
+    return true
+  }
+
+  // 三级 arm：retryLevel=1 → L1 软等待；=2 → L2 软重试；=3 → L3 硬重载
+  // 外部入口（onPlaybackStalled）总是从 L1 开始
+  const armStalledWatchdog = (reason: string, retryLevel = 1): void => {
+    clearStalledWatchdog()
+    if (!audioRef.value || player.isPaused || !player.nowPlaying || isErrorState.value) return
+    isBuffering.value = true
+    let delay: number
+    let action: () => void
+    if (retryLevel <= 1) {
+      // L1: 软等待 2.5s，超时升级到 L2
+      delay = STALLED_L1_SOFT_WAIT_MS
+      action = () => softRetrySource(reason)
+    } else if (retryLevel === 2) {
+      // L2: 软重试前给 3s 缓冲（一般 softRetrySource 直接调，不走这里）
+      delay = STALLED_L2_SOFT_RETRY_MS
+      action = () => softRetrySource(reason)
+    } else {
+      // L3: 硬重载前等 5s
+      delay = STALLED_L3_HARD_RELOAD_MS
+      action = () => hardReloadSource(reason)
+    }
+    stalledTimer = setTimeout(action, delay)
+  }
+
+  const markPlaybackHealthy = (): void => {
+    clearStalledWatchdog()
+    stalledRetryCount = 0
+    isBuffering.value = false
+  }
+
+  const applyEffectiveVolume = (): void => {
+    const audio = audioRef.value
+    if (!audio) return
+    audio.volume = getEffectiveVolume(userVolumeRef?.value ?? 1, offsetDbRef?.value, fadeGain)
+  }
+
+  // 请求唤醒锁 (防止 WebSocket 断连)
+  const requestWakeLock = async (): Promise<void> => {
+    if ('wakeLock' in navigator) {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen')
+        console.log('Wake Lock active')
+      } catch (err) {
+        console.warn('Wake Lock request failed:', err)
+      }
+    }
+  }
+
+  // 释放唤醒锁
+  const releaseWakeLock = async (): Promise<void> => {
+    if (wakeLock !== null) {
+      await wakeLock.release()
+      wakeLock = null
+    }
+  }
+
+  const fadeToGain = (targetGain: number, durationMs: number): Promise<boolean> => new Promise((resolve) => {
+    const token = ++activeFadeToken
+    const startGain = fadeGain
+    const startedAt = performance.now()
+    const step = (now: number): void => {
+      if (token !== activeFadeToken) {
+        resolve(false)
+        return
+      }
+      const progress = Math.min(1, (now - startedAt) / durationMs)
+      fadeGain = startGain + (targetGain - startGain) * progress
+      applyEffectiveVolume()
+      if (progress < 1) {
+        requestAnimationFrame(step)
+      } else {
+        resolve(true)
+      }
+    }
+    requestAnimationFrame(step)
+  })
+
+  const setFadeGain = (nextGain: number): void => {
+    activeFadeToken++
+    fadeGain = Math.max(0, Math.min(1, nextGain))
+    applyEffectiveVolume()
+  }
+
+  const supportsTransitionFade = (): boolean => {
+    const platform = player.nowPlaying?.music?.platform
+    return platform !== undefined && SUPPORTED_TRANSITION_PLATFORMS.has(platform)
+  }
+
+  const startTrackFadeIn = async (): Promise<void> => {
+    if (!supportsTransitionFade()) {
+      setFadeGain(1)
+      return
+    }
+    setFadeGain(0)
+    await fadeToGain(1, TRANSITION_FADE_MS)
+  }
+
+  const updateTransitionFadeOut = (targetTime: number): void => {
+    if (!audioRef.value || player.isPaused || !supportsTransitionFade()) return
+    const duration = player.nowPlaying?.music?.duration || 0
+    if (!duration || duration <= TRANSITION_FADE_MS) return
+    const remainingMs = duration - targetTime
+    if (remainingMs <= TRANSITION_FADE_MS && remainingMs >= 0) {
+      const nextGain = Math.max(0, Math.min(1, remainingMs / TRANSITION_FADE_MS))
+      if (nextGain < fadeGain) {
+        fadeGain = nextGain
+        applyEffectiveVolume()
+      }
+    } else if (!transitionFadeInPending && fadeGain < 1) {
+      setFadeGain(1)
+    }
+  }
+
+  // 更新系统媒体中心 (锁屏控制)
+  const updateMediaSession = (): void => {
+    if (!('mediaSession' in navigator) || !player.nowPlaying) return
+
+    const music = player.nowPlaying.music
+
+    // 1. 设置元数据
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: music.name,
+      artist: music.artists.join(' / '),
+      artwork: [
+        { src: music.coverUrl, sizes: '512x512', type: 'image/png' },
+      ],
+    })
+
+    // 2. 注册控制事件 (关键：告诉系统我们支持后台控制)
+    // 这样点击锁屏的下一首/暂停，会通过 WebSocket 发送给服务器
+    try {
+      navigator.mediaSession.setActionHandler('play', () => { player.togglePause() })
+      navigator.mediaSession.setActionHandler('pause', () => { player.togglePause() })
+      navigator.mediaSession.setActionHandler('previoustrack', () => { player.playPrevious() })
+      navigator.mediaSession.setActionHandler('nexttrack', () => { player.playNext() })
+    } catch (e) {
+      console.warn('Media Session actions warning:', e)
+    }
+  }
+
+  // 尝试播放并处理浏览器拦截
+  const safePlay = async (): Promise<void> => {
+    if (!audioRef.value || !player.nowPlaying) return
+    const track = player.nowPlaying
+
+    try {
+      applyEffectiveVolume()
+      await audioRef.value.play()
+      needsUserGesture.value = false
+      isErrorState.value = false
+      markPlaybackHealthy()
+      updateMediaSession()
+      void requestWakeLock()
+      if (transitionFadeInPending) {
+        transitionFadeInPending = false
+        void startTrackFadeIn()
+      }
+    } catch (e) {
+      // NotAllowedError 是浏览器由于缺乏用户交互而拦截
+      if (isUserGestureRequiredError(e)) {
+        needsUserGesture.value = true
+        console.warn('Autoplay blocked. User interaction required.')
+      } else if (errorName(e) !== 'AbortError') {
+        if (errorName(e) === 'NotSupportedError' && track.queueId === player.nowPlaying?.queueId &&
+          track.playEpoch === player.nowPlaying?.playEpoch && fallbackToYouTube()) return
+        console.warn('Play failed:', e)
+      }
+    }
+  }
+
+  // === 1. 监听资源加载 (canplay) ===
+  // 这是修复你问题的关键：音频加载就绪后，主动判断是否需要播放
+  // 重载音轨会清空 currentTime，所以重载后需要先恢复到目标进度再播放，
+  // 否则会从歌曲开头短暂播放，导致"缓冲时回到开头"的现象
+  const checkAutoPlay = (): void => {
+    if (!player.nowPlaying) return
+    markPlaybackHealthy()
+
+    const audio = audioRef.value
+    const restoreMs = pendingResumePositionMs
+    pendingResumePositionMs = null
+    if (restoreMs !== null && audio) {
+      // 重载后先尝试恢复到中断前进度，避免从 0 开始播放"回到开头"
+      try {
+        if (audio.readyState >= 2 && audio.seekable && audio.seekable.length > 0) {
+          audio.currentTime = restoreMs / 1000
+        }
+      } catch {
+        // 即便恢复失败，交给下面 forceNextSyncSeek 由 sync 循环纠偏
+      }
+      // 交给 sync 循环在 readyState 就绪后强制硬跳到服务端目标进度
+      player.forceNextSyncSeek = true
+    }
+
+    if (player.isPaused) {
+      applyEffectiveVolume()
+      audio?.pause()
+    } else {
+      void safePlay()
+    }
+  }
+
+  // === 2. 监听后端状态变化 ===
+  watch(() => player.isPaused, (newPaused) => {
+    if (!audioRef.value) return
+    if (newPaused) {
+      audioRef.value.pause()
+      navigator.mediaSession.playbackState = 'paused'
+      setFadeGain(1)
+      void releaseWakeLock()
+    } else {
+      void safePlay()
+      navigator.mediaSession.playbackState = 'playing'
+    }
+  })
+
+  // === 3. 监听切歌 ===
+  watch(() => player.nowPlaying?.music?.id, () => {
+    // 更新媒体中心信息 (锁屏显示)
+    if ('mediaSession' in navigator && player.nowPlaying) {
+      const music = player.nowPlaying.music
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: music.name,
+        artist: music.artists.join(' / '),
+        artwork: [{ src: music.coverUrl, sizes: '512x512', type: 'image/png' }],
+      })
+    }
+
+    retryCount.value = 0
+    stalledRetryCount = 0
+    clearStalledWatchdog()
+    clearRetryTimers()
+    isErrorState.value = false
+    needsUserGesture.value = false
+    bufferedMs.value = 0
+    pendingResumePositionMs = null
+    transitionFadeInPending = supportsTransitionFade()
+    setFadeGain(transitionFadeInPending ? 0 : 1)
+    // 切歌会导致 src 变化，自动触发 load -> canplay -> checkAutoPlay
+    // 所以这里不需要手动 call play
+    updateMediaSession()
+  }, { immediate: true })
+
+  watch([audioRef, () => userVolumeRef?.value, () => offsetDbRef?.value], applyEffectiveVolume, { immediate: true })
+
+  let reportedErrorEpoch: number | null = null
+  const reportedErrorCodes = new Set<PlaybackErrorCode>()
+  const reportPlaybackError = (code: PlaybackErrorCode, track = player.nowPlaying): void => {
+    const current = player.nowPlaying
+    if (!track?.queueId || track.playEpoch !== current?.playEpoch || track.queueId !== current?.queueId) return
+    if (reportedErrorEpoch !== track.playEpoch) {
+      reportedErrorEpoch = track.playEpoch
+      reportedErrorCodes.clear()
+    }
+    if (reportedErrorCodes.has(code)) return
+    reportedErrorCodes.add(code)
+    player.reportPlayback('playback.error', { playEpoch: track.playEpoch, queueId: track.queueId, code })
+  }
+
+  // === 4. 错误重试机制 ===
+  const fallbackToYouTube = (): boolean => {
+    if (!onYouTubeFallback || player.nowPlaying?.music?.platform !== 'youtube') return false
+    clearStalledWatchdog()
+    clearRetryTimers()
+    audioRef.value?.pause()
+    onYouTubeFallback()
+    return true
+  }
+
+  const handleError = (): void => {
+    if (fallbackToYouTube()) return
+    if (!player.nowPlaying?.music?.url) return
+
+    // 忽略由切换 src 导致的中断错误
+    if (audioRef.value && audioRef.value.error && audioRef.value.error.code === 20) return
+
+    isBuffering.value = false
+    clearStalledWatchdog()
+    if (audioRef.value) {
+      console.warn('[Audio] media error', {
+        code: audioRef.value.error?.code,
+        message: audioRef.value.error?.message,
+        networkState: audioRef.value.networkState,
+        readyState: audioRef.value.readyState,
+        platform: player.nowPlaying?.music?.platform,
+      })
+    }
+    if (retryCount.value >= 3) {
+      isErrorState.value = true
+      audioRef.value?.pause()
+      reportPlaybackError('retries-exhausted')
+      return
+    }
+
+    // Media elements do not expose an HTTP status/body. Probe only after a
+    // real media error, cancel the body, and ignore results for old epochs.
+    const failedTrack = player.nowPlaying
+    void fetch(failedTrack.music.url, { headers: { Range: 'bytes=0-0' } }).then(async response => {
+      if (response.status === 422) {
+        const problem = await response.json() as { code?: string; type?: string }
+        const code = problem.code || problem.type?.split('/').pop()
+        if (code === 'stream-trial-only' || code === 'stream-unavailable') reportPlaybackError(code, failedTrack)
+      } else {
+        await response.body?.cancel()
+      }
+    }).catch(() => undefined)
+    retryCount.value++
+    console.log(`Retry audio (${retryCount.value})...`)
+    const scheduledTrackId = player.nowPlaying?.music?.id
+    scheduleRetry(() => {
+      const currentAudio = audioRef.value
+      const currentTrackId = player.nowPlaying?.music?.id
+      if (!currentAudio) return
+      if (scheduledTrackId !== currentTrackId) return
+      // 记录中断前进度，canplay 时恢复，避免从开头播放
+      pendingResumePositionMs = player.getCurrentProgress()
+      player.forceNextSyncSeek = true
+      currentAudio.load()
+      // load 完会触发 canplay，进而触发 checkAutoPlay (其中会恢复进度并播放)
+    }, 1500)
+  }
+
+  // 页面可见性变化监听
+  // 当重新回到前台时，如果发现 WebSocket 断了，应该自动重连
+  // 这里主要处理 Wake Lock 的重新获取以及 Socket 的快速恢复
+  const handleVisibilityChange = async (): Promise<void> => {
+    if (document.visibilityState === 'visible') {
+      // 1. 尝试恢复 Wake Lock
+      if (!player.isPaused) {
+        await requestWakeLock()
+      }
+      // 2. 检查连接状态，必要时重连
+      player.tryReconnect()
+      player.requestSyncRefresh('visible', true)
+    }
+  }
+
+  // 网络状态监听
+  const handleNetworkChange = (): void => {
+    if (navigator.onLine) {
+      console.log('[Network] Back online, checking socket...')
+      player.tryReconnect()
+      player.requestSyncRefresh('online', true)
+    }
+  }
+
+  // === 5. 进度条同步 ===
+  onMounted(() => {
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('online', handleNetworkChange)
+    syncTimer = setInterval(() => {
+      if (!player.nowPlaying) {
+        localProgress.value = 0
+        bufferedMs.value = 0
+        setFadeGain(1)
+        return
+      }
+
+      // 1. 获取理论上的正确进度
+      const targetTime = player.getCurrentProgress()
+
+      // UI 进度统一使用服务端锚点推导出的房间时钟。
+      // audio.currentTime 只用于纠偏，不再作为歌词/进度条主时间源，避免缓冲、
+      // smooth seek 或媒体元素状态抖动时把歌词时间带回旧位置。
+      localProgress.value = targetTime
+      player.setPlaybackPosition(targetTime)
+      updateTransitionFadeOut(targetTime)
+      updateBufferedMs()
+
+      // 3. 强行同步逻辑 (纠偏)
+      if (audioRef.value && !isBuffering.value && !isErrorState.value && !player.isSeekingPreview) {
+        // 如果是暂停状态，强制对齐
+        if (player.isPaused) {
+          // Avoid repeated assignments while paused.
+          if (Math.abs(audioRef.value.currentTime * 1000 - targetTime) > 200) {
+            audioRef.value.currentTime = targetTime / 1000
+          }
+        }
+        // 如果是播放状态，只有偏差过大才对齐
+        else {
+          const domTime = audioRef.value.currentTime * 1000
+          const drift = targetTime - domTime
+          const absDrift = Math.abs(drift)
+
+          if (player.forceNextSyncSeek && audioRef.value.readyState >= 2) {
+            audioRef.value.currentTime = targetTime / 1000
+            player.forceNextSyncSeek = false
+          } else if (absDrift > 1000 && audioRef.value.readyState >= 2) {
+            audioRef.value.currentTime = targetTime / 1000
+          }
+        }
+      }
+    }, 200)
+  })
+
+  onUnmounted(() => {
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
+    window.removeEventListener('online', handleNetworkChange)
+    if (syncTimer) clearInterval(syncTimer)
+    clearStalledWatchdog()
+    clearRetryTimers()
+    setFadeGain(1)
+    void releaseWakeLock()
+  })
+
+  return {
+    localProgress,
+    isBuffering,
+    bufferedMs,
+    isErrorState,
+    retryCount,
+    needsUserGesture,
+    safePlay,
+    handleError,
+    checkAutoPlay,
+    armStalledWatchdog,
+    markPlaybackHealthy,
+    isActuallyStalled,
+  }
+}

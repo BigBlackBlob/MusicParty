@@ -1,6 +1,6 @@
 MusicParty frontend Phase 2MusicParty frontend Phase 2
 Direction D implemented: cover + controls left, lyrics center, queue right. One vertical cover-derived stage gradient, green fallback, centered search. Typography unchanged.
-60 after captures reviewed: 15 views × en/zh × cover/fallback. Full-resolution images are referenced relative to this report to keep the HTML below 512 KB. Image paths resolve to music-party-web/.tmp/baseline/.
+60 after captures reviewed: 15 views × en/zh × cover/fallback. Full-resolution images are referenced relative to this report to keep the HTML below 512 KB. Image paths resolve to linkle-web/.tmp/baseline/.
 Follow-up fixesGrouped controlsValidationBefore / afterChanges by fileNotes and open issues
 Follow-up fixes
 本轮完成五项修复。沿用已批准的方向 D；字体和排版层未修改，没有新增依赖、提交或后台改动。
@@ -459,7 +459,7 @@ Follow-up fixes round 2
 桌面短屏 1024×600 | 62.16 / 282.16 | 62.16 / 282.16 | 62.16 / 282.16 | 62.16 / 282.16 | 62.16 / 282.16 | 0 px | 
 移动 320×640 | 38.41 / 281.59 | 38.41 / 281.59 | 38.41 / 281.59 | 38.41 / 281.59 | 不适用 | 0 px | 
 移动 390×844 | 17.77 / 372.23 | 17.77 / 372.23 | 17.77 / 372.23 | 17.77 / 372.23 | 不适用 | 0 px | 
-浏览器使用 getBoundingClientRect 测量，桌面包含 metadata、标题、艺人、进度、transport、footer 和整个 console；移动包含 track、progress 和 controls。截图基线已存至 music-party-web/.tmp/baseline/before-followup2/，新截图位于 music-party-web/.tmp/baseline/after/。生成覆盖 en/zh、teal/ember/fallback、light/dark，以及桌面 1024/1440、1024×600 短屏和移动 320/390。
+浏览器使用 getBoundingClientRect 测量，桌面包含 metadata、标题、艺人、进度、transport、footer 和整个 console；移动包含 track、progress 和 controls。截图基线已存至 linkle-web/.tmp/baseline/before-followup2/，新截图位于 linkle-web/.tmp/baseline/after/。生成覆盖 en/zh、teal/ember/fallback、light/dark，以及桌面 1024/1440、1024×600 短屏和移动 320/390。
 桌面 1440 · 修改前桌面 1440 · 修改后
 移动 390 · 修改前移动 390 · 修改后
 截图全部由现有 .tmp/baseline/capture.mjs 在本地 API/WS fixture 下生成。上一首 disabled opacity、桌面/移动行宽对齐及无横向溢出断言均通过。
@@ -473,7 +473,7 @@ Follow-up fixes round 3: equal module heights
 以上为 teal、英文、深色主题下的浏览器实测值。浅色主题、中文、ember 和 fallback 的测量一致。另验证了列交换、空列，以及 User List、Chat、Playlists、Lyrics、Now Playing、Queue 六类模块的组合，所有可见模块均保持相同的 top/bottom。
 修改前 · 1440×900修改后 · 1440×900
 修改前 · 1024×600修改后 · 1024×600
-旧版截图原样备份到 music-party-web/.tmp/baseline/before-followup3/，新截图写入 music-party-web/.tmp/baseline/after/。两种语言、teal/ember/fallback、深浅主题均已重新采集，包含四个目标桌面视口与原有 check-* 场景。移动端原有覆盖继续通过。
+旧版截图原样备份到 linkle-web/.tmp/baseline/before-followup3/，新截图写入 linkle-web/.tmp/baseline/after/。两种语言、teal/ember/fallback、深浅主题均已重新采集，包含四个目标桌面视口与原有 check-* 场景。移动端原有覆盖继续通过。
 Follow-up fixes round 4: grouped controls
 移除控制行容器的 mt-auto，让 player-console 使用 justify-end 将 meta chips、标题、艺人、进度、传输控制和底部状态行一起贴齐模块底部。艺人到进度行固定为 6px，曲目信息和控制容器均不收缩。多余高度全部留在封面与 chips 之间。保留原有封面宽高计算与 20px 外部 gap、20px console 顶部 padding；短屏的封面到 chips 间距收至 40.53px，接近原有 40px 最小留白。
 以下为 teal、英文、深色主题的 getBoundingClientRect 实测值，单位为 px。浅色主题结果相同。
@@ -516,7 +516,7 @@ Follow-up fixes round 5: narrow desktop columns
 capture.mjs 在 1024、1200、1440、1920 的桌面截图逐项断言两个队列 tab 与 NOW PLAYING 标签各为一行，并断言队列 tab 不与计数相交。1024×900 封面留白上限为 80px。各主题、语言和 accent 场景均通过。桌面模块上下边缘、封面 1:1 与控制组固定间距的已有断言继续通过。
 修改前 · 1024×900修改后 · 1024×900
 修改前 · 1440×900修改后 · 1440×900
-旧 after/ 截图完整备份在 music-party-web/.tmp/baseline/before-followup5/。新的 capture 输出覆盖 cover、ember、fallback × en/zh，包含新增的 1200×900 测量截图。
+旧 after/ 截图完整备份在 linkle-web/.tmp/baseline/before-followup5/。新的 capture 输出覆盖 cover、ember、fallback × en/zh，包含新增的 1200×900 测量截图。
 Follow-up fixes round 5b: overflow fix
 修复窄桌面的横向裁切。1024×900 的列宽从 426 / 230 / 300px 调整为 320 / 300 / 288px，保留两侧各 40px 留白，并统一使用宽桌面的 18px 列间距。宽度预算现在读取网格的实际内容宽度，最后一列吸收亚像素舍入。歌词不再只剩 230px。
 原断言漏检的原因：round 5 按视口宽度减 40px 分配列宽，但舞台实际左右共留 80px，因此 1024px 视口需要 1064px 才能容纳原来的列、间距和留白。外层多级 overflow-hidden 把超宽网格裁掉，documentElement.scrollWidth 仍能等于视口宽度。旧断言只比较文档宽度，未检查网格子元素是否超出可见区域。
@@ -536,10 +536,10 @@ capture.mjs 现在同时断言每列与每个模块的右边界不超过 viewpor
 修复前修复后
 1440×900，字节一致
 修复前修复后
-当前 after/ 已完整保存到 music-party-web/.tmp/baseline/before-followup6/。teal、ember、fallback × en/zh 全部重新采集，共 220 张截图。84 张移动端截图及 12 张 1440×900 深浅主题截图与备份逐字节一致。宽屏共 21/24 张逐字节一致，1440 和 1920 的列宽、模块边界、封面与各行尺寸、组内间距全部与备份相同。1920 有 3 张仅出现不超过 10 个像素的图标边缘栅格差异，单通道最大差值不超过 9/255，明细保存在 .tmp/followup6-summary.json。三种模块组合共 18 组全部通过。
+当前 after/ 已完整保存到 linkle-web/.tmp/baseline/before-followup6/。teal、ember、fallback × en/zh 全部重新采集，共 220 张截图。84 张移动端截图及 12 张 1440×900 深浅主题截图与备份逐字节一致。宽屏共 21/24 张逐字节一致，1440 和 1920 的列宽、模块边界、封面与各行尺寸、组内间距全部与备份相同。1920 有 3 张仅出现不超过 10 个像素的图标边缘栅格差异，单通道最大差值不超过 9/255，明细保存在 .tmp/followup6-summary.json。三种模块组合共 18 组全部通过。
 宽屏截图固定复现原有歌词滚动位置：深色 scrollTop=281px，浅色 scrollTop=225px，并保持歌词控制条的 idle 状态，避免采集顺序和浏览器滚动锚定影响像素比较。这些设置只作用于采集 fixture，未修改歌词产品组件。
 验证：pnpm test:run 通过，47 个文件、218 个测试；typecheck 通过；lint 无错误，PlayerControl.vue 保留原有 2 条格式警告；build 通过，保留 VueUse 依赖的 2 条 PURE 注释警告。采集使用隔离 Vite 5174 和 API / WS fixture，无线上后端请求。
-本轮修改：src/layouts/LayoutRenderer.vue、src/components/modules/NowPlayingModule.vue、.tmp/baseline/capture.mjs、本报告，以及 music-party-web/.tmp/ 下的备份、截图、测量、校验日志和报告生成脚本。未修改字体栈，未提交，未修改 backend-go/、根配置或根脚本。
+本轮修改：src/layouts/LayoutRenderer.vue、src/components/modules/NowPlayingModule.vue、.tmp/baseline/capture.mjs、本报告，以及 linkle-web/.tmp/ 下的备份、截图、测量、校验日志和报告生成脚本。未修改字体栈，未提交，未修改 backend-go/、根配置或根脚本。
 Round 6: lyrics width and centered now playing
 移除 LyricsModule 给 AppleLyricsPanel 叠加的左右各 32px padding，保留面板正常的左右各 16px 内边距。取消桌面内容的 92% 宽度收缩，让原文、翻译、罗马音及活动/非活动行使用完整内容宽度。1024px 下由约 188px 提升为 268px；非活动行的既有缩放保留。
 桌面歌词使用 text-wrap: pretty、word-break: normal、line-break: strict。保留列宽字号缩放和原字体栈，1440/1920 的当前行仍为 52px。新增三条日文活动行截图和逐字符换行检查，末行分别为“戻す”“せて”“届く”，没有孤字。
@@ -571,10 +571,10 @@ Mobile ambient lyrics · zh，字节一致
 修改前修改后
 CJK 活动行
 45s · 戻す110s · 届く
-修改前 after/ 完整备份到 music-party-web/.tmp/baseline/before-followup7/。after/ 的 teal、ember、fallback × en/zh 已重新生成，共 238 张截图，包括 1024、1100、1200、1440、1920×1080、1024 短屏的深浅主题，以及原有桌面和移动端视图。84 张移动截图与备份逐字节相同，覆盖 MobileMiniLyrics 和 MobileAmbientLyrics。
+修改前 after/ 完整备份到 linkle-web/.tmp/baseline/before-followup7/。after/ 的 teal、ember、fallback × en/zh 已重新生成，共 238 张截图，包括 1024、1100、1200、1440、1920×1080、1024 短屏的深浅主题，以及原有桌面和移动端视图。84 张移动截图与备份逐字节相同，覆盖 MobileMiniLyrics 和 MobileAmbientLyrics。
 验证：pnpm test:run 通过 47 个文件、218 个测试；typecheck 通过；build 通过，保留 VueUse 的两条 PURE 注释警告。原样执行 pnpm lint 时，上一轮遗留的 .tmp/baseline/capture-round5-reference.mjs 因恒为 false 的参考分支产生 8 条错误，另有 PlayerControl.vue 原有 2 条格式警告。保留归档脚本不改，运行 pnpm lint --ignore-pattern .tmp/baseline/capture-round5-reference.mjs 后为 0 错误、2 条原有警告。本轮代码没有新增 lint 错误。
 完整 lint 失败输出$ eslint .
-D:\NRT-GIT\musicparty\MusicParty\music-party-web\.tmp\baseline\capture-round5-reference.mjs
+D:\NRT-GIT\musicparty\MusicParty\linkle-web\.tmp\baseline\capture-round5-reference.mjs
   305:11  error  Unexpected constant condition                                              no-constant-condition
   305:11  error  Unexpected constant truthiness on the left-hand side of a `&&` expression  no-constant-binary-expression
   305:11  error  Unexpected constant truthiness on the left-hand side of a `&&` expression  no-constant-binary-expression
@@ -583,7 +583,7 @@ D:\NRT-GIT\musicparty\MusicParty\music-party-web\.tmp\baseline\capture-round5-re
   544:15  error  Unexpected constant truthiness on the left-hand side of a `&&` expression  no-constant-binary-expression
   544:15  error  Unexpected constant truthiness on the left-hand side of a `&&` expression  no-constant-binary-expression
   544:15  error  Unexpected constant truthiness on the left-hand side of a `&&` expression  no-constant-binary-expression
-D:\NRT-GIT\musicparty\MusicParty\music-party-web\src\components\PlayerControl.vue
+D:\NRT-GIT\musicparty\MusicParty\linkle-web\src\components\PlayerControl.vue
   40:229  warning  Expected a space before '/>', but not found  vue/html-closing-bracket-spacing
   41:412  warning  Expected a space before '/>', but not found  vue/html-closing-bracket-spacing
 ✖ 10 problems (8 errors, 2 warnings)
@@ -598,8 +598,8 @@ Call log:
   - taking page screenshot
     - disabled all CSS animations
   - waiting for fonts to load...
-    at shot (D:\NRT-GIT\musicparty\MusicParty\music-party-web\.tmp\baseline\capture.mjs:411:18)
-    at async file:///D:/NRT-GIT/musicparty/MusicParty/music-party-web/.tmp/baseline/capture.mjs:422:5 {
+    at shot (D:\NRT-GIT\musicparty\MusicParty\linkle-web\.tmp\baseline\capture.mjs:411:18)
+    at async file:///D:/NRT-GIT/musicparty/MusicParty/linkle-web/.tmp/baseline/capture.mjs:422:5 {
   log: [
     '  - taking page screenshot',
     '    - disabled all CSS animations',

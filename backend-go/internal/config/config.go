@@ -82,8 +82,10 @@ type Platforms struct {
 	YouTube    YouTube
 	SoundCloud SoundCloud
 	QQMusic    QQMusic
-	Navidrome  Subsonic
-	Squidify   Subsonic
+	// Subsonic seeds the built-in Navidrome source on first start. Once the
+	// source exists in the database it is managed there, and these values
+	// only apply when seeding a fresh database.
+	Subsonic Subsonic
 }
 
 type Netease struct {
@@ -119,9 +121,11 @@ type QQMusic struct {
 	SidecarURL string
 }
 
+// Subsonic describes the built-in Navidrome source. It is a seed for a fresh
+// database only: after the source row exists, the database is authoritative
+// and these values are ignored.
 type Subsonic struct {
 	Enabled      bool
-	ID           string
 	Label        string
 	BaseURL      string
 	Username     string
@@ -275,17 +279,11 @@ func Load(lookup LookupEnv) (Config, error) {
 				Enabled:    r.bool("QQ_MUSIC_ENABLED", false),
 				SidecarURL: r.string("QQ_SIDECAR_URL", "http://127.0.0.1:3100"),
 			},
-			Navidrome: Subsonic{
-				Enabled: r.bool("NAVIDROME_ENABLED", false), ID: "navidrome", Label: "Navidrome",
+			Subsonic: Subsonic{
+				Enabled: r.bool("NAVIDROME_ENABLED", false), Label: r.string("NAVIDROME_LABEL", "Navidrome"),
 				BaseURL: r.string("NAVIDROME_BASE_URL", "http://navidrome:4533"), Username: r.string("NAVIDROME_USERNAME", ""),
 				Password: r.string("NAVIDROME_PASSWORD", ""), Client: r.string("NAVIDROME_CLIENT", "musicparty"),
 				APIVersion: r.string("NAVIDROME_API_VERSION", "1.16.1"), AllowedUsers: r.string("NAVIDROME_ALLOWED_USERS", ""),
-			},
-			Squidify: Subsonic{
-				Enabled: r.bool("SQUIDIFY_ENABLED", true), ID: r.string("SQUIDIFY_ID", "squidify"), Label: r.string("SQUIDIFY_LABEL", "Squidify"),
-				BaseURL: r.string("SQUIDIFY_BASE_URL", ""), Username: r.string("SQUIDIFY_USERNAME", ""), Password: r.string("SQUIDIFY_PASSWORD", ""),
-				Client: r.string("SQUIDIFY_CLIENT", "musicparty"), APIVersion: r.string("SQUIDIFY_API_VERSION", "1.16.1"),
-				AllowedUsers: r.string("SQUIDIFY_ALLOWED_USERS", "*"),
 			},
 		},
 		Queue:  Queue{MaxSize: r.int("QUEUE_MAX_SIZE", 1000), HistorySize: r.int("QUEUE_HISTORY_SIZE", 50), MaxUserSongs: r.int("QUEUE_MAX_USER_SONGS", 100)},

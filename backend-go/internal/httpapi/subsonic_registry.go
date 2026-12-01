@@ -10,6 +10,27 @@ import (
 	storesqlite "github.com/BigBlackBlob/MusicParty/backend-go/internal/store/sqlite"
 )
 
+// NavidromePlatformID is the platform name and the public route prefix for the
+// built-in Navidrome source. It stays a single stable name so that
+// `/api/navidrome/stream/{id}` keeps working while the source itself is
+// stored and managed like every other Subsonic source.
+const NavidromePlatformID = "navidrome"
+
+// NavidromeSourceID is the database identity of the built-in source. It is
+// distinct from the platform name because the registry prefixes ordinary
+// sources with "subsonic-" and scopes them to a room.
+const NavidromeSourceID = "navidrome"
+
+// navidromeConfig builds the built-in source configuration. The built-in source
+// is global: it is published for every room and its allowlist lives on the
+// source row, so a per-room binding may not override it.
+func navidromeConfig(source storesqlite.SubsonicSource, password string) (subsonic.Config, string) {
+	allowed := dereference(source.AllowedUsers)
+	return subsonic.Config{ID: NavidromePlatformID, Label: defaultValue(source.Label, NavidromePlatformID), RoomID: "",
+		BaseURL: source.BaseURL, Username: source.Username, Password: password, Client: source.Client, Version: source.APIVersion,
+		ProxyPrefix: "/api/navidrome/cover", Enabled: source.Enabled}, allowed
+}
+
 func subsonicBindingConfig(source storesqlite.SubsonicSource, binding storesqlite.RoomSubsonicSource, password string) (subsonic.Config, string) {
 	label := defaultValue(dereference(binding.DisplayLabel), source.Label)
 	allowed := dereference(source.AllowedUsers)
@@ -31,14 +52,27 @@ func SubsonicServices(client *platform.Client, sources []storesqlite.SubsonicSou
 		if err != nil {
 			return nil, nil, fmt.Errorf("decrypt Subsonic source %q: saved credential cannot be read with the site secret", source.ID)
 		}
-		byID[source.ID], passwords[source.ID] = source, password
+		byID[source.ID] = source
+		passwords[source.ID] = password
 	}
 	services := []platform.Service{}
 	access := map[string]string{}
+	for _, source := range sources {
+		// The built-in source is global and needs no room binding.
+		if source.ID != NavidromeSourceID {
+			continue
+		}
+		cfg, allowed := navidromeConfig(source, passwords[source.ID])
+		services = append(services, subsonic.New(client, cfg))
+		access[cfg.ID] = allowed
+	}
 	for _, binding := range bindings {
 		source, ok := byID[binding.SourceID]
 		if !ok {
 			return nil, nil, fmt.Errorf("subsonic binding %q references missing source %q", binding.RoomID, binding.SourceID)
+		}
+		if source.ID == NavidromeSourceID {
+			continue
 		}
 		cfg, allowed := subsonicBindingConfig(source, binding, passwords[source.ID])
 		// Keep disabled entries to shadow any environment-provided service of the
@@ -57,9 +91,14 @@ func (api *PlatformAPI) replaceSubsonicSource(client *platform.Client, accounts 
 		allowed string
 	}
 	entries := make([]entry, 0, len(bindings))
-	for _, binding := range bindings {
-		cfg, allowed := subsonicBindingConfig(source, binding, password)
+	if source.ID == NavidromeSourceID {
+		cfg, allowed := navidromeConfig(source, password)
 		entries = append(entries, entry{subsonic.New(client, cfg), allowed})
+	} else {
+		for _, binding := range bindings {
+			cfg, allowed := subsonicBindingConfig(source, binding, password)
+			entries = append(entries, entry{subsonic.New(client, cfg), allowed})
+		}
 	}
 	prefix := "subsonic-" + source.ID + "@"
 	api.mu.Lock()
@@ -68,6 +107,11 @@ func (api *PlatformAPI) replaceSubsonicSource(client *platform.Client, accounts 
 			delete(api.services, name)
 			delete(api.access, name)
 		}
+	}
+	if source.ID == NavidromeSourceID {
+		// The built-in source is published under its own platform name.
+		delete(api.services, NavidromePlatformID)
+		delete(api.access, NavidromePlatformID)
 	}
 	for _, entry := range entries {
 		name := entry.service.Name()

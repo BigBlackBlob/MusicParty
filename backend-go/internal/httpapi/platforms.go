@@ -320,7 +320,7 @@ func (api *PlatformAPI) config(w http.ResponseWriter, _ *http.Request) {
 // list and the desktop capabilities cannot drift apart. It mirrors what the providers do: netease
 // and the subsonic family issue a real upstream call. Other providers return an empty page.
 func albumSearchSupported(name string) bool {
-	return name == "netease" || name == "navidrome" || name == "squidify" || strings.HasPrefix(name, "subsonic-")
+	return name == "netease" || name == NavidromePlatformID || strings.HasPrefix(name, "subsonic-")
 }
 
 func (api *PlatformAPI) platforms(w http.ResponseWriter, r *http.Request) {
@@ -337,12 +337,23 @@ func (api *PlatformAPI) platforms(w http.ResponseWriter, r *http.Request) {
 	}
 	api.mu.RUnlock()
 	var out []item
-	for _, name := range []string{"netease", "bilibili", "youtube", "soundcloud", "qq", "local", "navidrome", "squidify"} {
+	for _, name := range []string{"netease", "bilibili", "youtube", "soundcloud", "qq", "local"} {
 		if service := services[name]; service != nil && service.Available() {
 			if !api.PlatformAllowed(r.Context(), name, sessionToken(r)) {
 				continue
 			}
-			out = append(out, item{name, name, albumSearchSupported(name), name == "navidrome" || name == "squidify"})
+			out = append(out, item{name, name, albumSearchSupported(name), false})
+		}
+	}
+	// The built-in Navidrome source is published for every room, so it is
+	// listed separately from the room-scoped Subsonic sources below.
+	if service := services[NavidromePlatformID]; service != nil && service.Available() {
+		if api.PlatformAllowed(r.Context(), NavidromePlatformID, sessionToken(r)) {
+			label := NavidromePlatformID
+			if labeled, ok := service.(interface{ Label() string }); ok {
+				label = labeled.Label()
+			}
+			out = append(out, item{NavidromePlatformID, label, true, true})
 		}
 	}
 	roomID := defaultValue(r.URL.Query().Get("roomId"), "lounge")

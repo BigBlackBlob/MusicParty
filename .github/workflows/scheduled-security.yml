@@ -29,13 +29,13 @@ jobs:
         with:
           node-version: '22'
           cache: pnpm
-          cache-dependency-path: music-party-web/pnpm-lock.yaml
+          cache-dependency-path: linkle-web/pnpm-lock.yaml
           registry-url: https://registry.npmjs.org
       - name: Go vulnerability scan
         working-directory: backend-go
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
       - name: Frontend dependency audit
-        working-directory: music-party-web
+        working-directory: linkle-web
         run: |
           pnpm install --frozen-lockfile
           pnpm audit --audit-level=moderate --registry=https://registry.npmjs.org

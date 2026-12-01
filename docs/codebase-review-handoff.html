@@ -159,13 +159,13 @@
   <article class="issue">
     <h3><span class="num">20</span>runtime 重建后队列版本归零，前端拒绝快照并反复 resync <span class="risk high">高风险</span></h3>
     <p><span class="label">问题：</span>后端从数据库恢复队列，但新 runtime 的<code>queueVersion</code>没有恢复，默认为 0。前端将小于等于 0 的版本判为无效；无效状态又触发 resync，服务端返回的快照仍是版本 0，于是重复同步。runtime 空闲关闭后重建时，已有持久化队列可能在重连后显示为空、无法排序；增量 patch 还可能先应用到不完整的本地队列。</p>
-    <p class="path">位置：backend-go/internal/realtime/runtime.go:124、142；music-party-web/src/domains/realtime/roomRuntimeStore.ts:41；music-party-web/src/domains/realtime/roomStateSynchronizer.ts:45；backend-go/internal/httpapi/websocket.go:355</p>
+    <p class="path">位置：backend-go/internal/realtime/runtime.go:124、142；linkle-web/src/domains/realtime/roomRuntimeStore.ts:41；linkle-web/src/domains/realtime/roomStateSynchronizer.ts:45；backend-go/internal/httpapi/websocket.go:355</p>
     <p><span class="label">建议：</span>为队列版本定义跨 runtime 重建仍有效的来源，例如将版本持久化，或为每个 runtime epoch 引入快照代次并在协议中区分代次与版本；不要简单无条件接受 0。让缺少历史版本的完整快照可初始化客户端状态，并确保 resync 能收敛而非循环。补充“持久化队列 + runtime 回收/重启 + 首次连接与 resync”的端到端测试。</p>
   </article>
   <article class="issue">
     <h3><span class="num">21</span>shuffle 开启时，“下一首播放”不保证成为下一首 <span class="risk med">中风险</span></h3>
     <p><span class="label">问题：</span>单曲置顶将歌曲移到队列数组开头，但播放推进在 shuffle 开启时仍从整个队列随机抽取。UI 文案承诺“下一首播放”，实际播放顺序可能跳过这首歌。</p>
-    <p class="path">位置：backend-go/internal/realtime/runtime.go:309、875；music-party-web/src/components/QueueItem.vue:24；music-party-web/src/i18n/zh.js:323</p>
+    <p class="path">位置：backend-go/internal/realtime/runtime.go:309、875；linkle-web/src/components/QueueItem.vue:24；linkle-web/src/i18n/zh.js:323</p>
     <p><span class="label">建议：</span>明确产品语义：若“下一首播放”是硬保证，应在 shuffle 状态下维护独立的优先播放项/集合，并让普通随机选择先消费该项；若置顶只改变可见队列，则调整文案和协议命名。为置顶、批量置顶、shuffle 与自然结束/手动 next 的组合定义测试矩阵。</p>
   </article>
 

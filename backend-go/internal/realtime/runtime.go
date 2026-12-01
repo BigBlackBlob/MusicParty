@@ -1381,15 +1381,27 @@ func playableMusic(music storesqlite.Music) *storesqlite.PlayableMusic {
 	}
 	playerType := music.PlayerType
 	embedID := music.EmbedID
-	if music.Platform == "youtube" {
+	videoURL := ""
+	switch {
+	case music.Platform == "youtube":
 		if music.PreferredStream == mediasource.PreferredStreamVideo {
 			playerType, embedID = "video-embed", music.ID
 		} else {
 			playerType, embedID = "youtube-embed", music.ID
 		}
-	} else if playerType == "" && music.Platform == "soundcloud" {
+	case music.Platform == "bilibili" && music.PreferredStream == mediasource.PreferredStreamVideo:
+		// Bilibili splits picture and sound into separate DASH tracks, so the
+		// video track carries no sound of its own. The audio track keeps
+		// playing under the native audio engine, and the picture rides
+		// alongside it in a plain <video> element.
+		playerType = "native-video"
+		videoURL = "/api/bilibili/video/" + escapedID
+	case playerType == "" && music.Platform == "soundcloud":
 		playerType, embedID = "soundcloud-widget", music.ID
 	}
+	// The embed engines carry their own media, so they need no host URL.
+	// native-video is deliberately absent: it plays alongside the audio
+	// track, which keeps the host URL.
 	if playerType == "youtube-embed" || playerType == "video-embed" || playerType == "soundcloud-widget" {
 		streamURL = ""
 	}
@@ -1397,7 +1409,7 @@ func playableMusic(music storesqlite.Music) *storesqlite.PlayableMusic {
 	if kind == "" {
 		kind = mediasource.DeriveKind(music.Platform)
 	}
-	return &storesqlite.PlayableMusic{ID: music.ID, Name: music.Name, Artists: slices.Clone(music.Artists), Duration: music.Duration, Platform: music.Platform, URL: streamURL, CoverURL: music.CoverURL, Kind: kind, PreferredStream: music.PreferredStream, PlayerType: playerType, EmbedID: embedID}
+	return &storesqlite.PlayableMusic{ID: music.ID, Name: music.Name, Artists: slices.Clone(music.Artists), Duration: music.Duration, Platform: music.Platform, URL: streamURL, VideoURL: videoURL, CoverURL: music.CoverURL, Kind: kind, PreferredStream: music.PreferredStream, PlayerType: playerType, EmbedID: embedID}
 }
 
 func clonePlaybackState(state storesqlite.PlaybackState) storesqlite.PlaybackState {

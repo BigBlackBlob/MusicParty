@@ -94,6 +94,15 @@ type MediaSource interface {
 	CoverURL(context.Context, string) (string, error)
 }
 
+// VideoStreamResolver is implemented by a MediaSource whose platform carries
+// a separate video rendition, such as Bilibili's DASH video track.
+//
+// The resolved URL is short-lived and platform protected, so the caller must
+// proxy it instead of handing it to the browser.
+type VideoStreamResolver interface {
+	VideoStreamURL(context.Context, string) (string, error)
+}
+
 // StreamCacheable is implemented by MediaSource when its resolved URLs are
 // stable enough to cache. Sources that return short-lived signed URLs must
 // NOT implement this interface - the proxy will skip cache.Submit for them.

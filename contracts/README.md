@@ -8,7 +8,8 @@ Go is the sole owner of active HTTP, WebSocket, environment and SQLite contracts
 - `ws/client-messages.schema.json` and `ws/server-messages.schema.json`: typed realtime envelopes.
 - `ws/scenarios/catalog.json`: stable Go-only protocol scenarios.
 - `config/environment.yaml`: variables consumed by Go configuration, including secret and deprecation metadata.
-- `music-party-web/src/contracts/generated/`: TypeScript types and contract version consumed by the frontend.
+- `linkle-web/src/contracts/generated/`: TypeScript types and contract version consumed by the frontend.
+- `paths.json`: the repository layout the generator writes into. Edit it when a top-level directory is renamed instead of editing Go source.
 
 Regenerate or check drift from `backend-go/`:
 

@@ -6,7 +6,7 @@ Phase 1-C 实施准备
   结论：当前仓库已经是 Vue 3 前端。不能按“从 React 新建或迁移到 Vue”直接开工。先把 P1-C 的名称与完成标准对齐到现有代码，避免重复重写。
 仓库现状
 检查项 | 观察 | 对 P1-C 的影响 | 
-应用技术栈 | music-party-web 使用 Vue 3、Vite、Pinia、TanStack Vue Query。 | Vue 应用已存在，不需要搭建第二套前端。 | 
+应用技术栈 | linkle-web 使用 Vue 3、Vite、Pinia、TanStack Vue Query。 | Vue 应用已存在，不需要搭建第二套前端。 | 
 代码分层 | 已有 transport、domains、stores、services、composables 等目录。 | 应审查边界是否落实，不应假设需要从零设计。 | 
 迁移余量 | src 约有 59 个 Vue、68 个 TypeScript、64 个 JavaScript 文件；App.vue 约 471 行。 | 可能仍有旧模块迁移或职责拆分工作，但仅凭文件数量不能判定为 P1-C 缺口。 | 
 开发约束 | docs/go-first-frontend.md 要求 Go 契约为唯一来源、Vue Query 管 HTTP 资源、Pinia 管客户端与实时状态，并禁止改主要视觉语言。 | P1-C 应优先核对架构和协议边界；视觉重做另行审批。 | 

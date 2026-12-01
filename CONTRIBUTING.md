@@ -25,7 +25,7 @@ Use `.env.local` for local secrets. The launcher writes disposable state and PID
 cd backend-go
 ./ci/verify.sh
 
-cd ../music-party-web
+cd ../linkle-web
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm lint
