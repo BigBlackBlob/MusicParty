@@ -24,7 +24,7 @@ services:
     networks:
       - music-net
 
-  # 2. MusicParty Go 主应用
+  # 2. Linkle Go 主应用
   music-party:
     # Production deployments must pin an immutable digest. The moving
     # nrt-base tag is intended only for local verification.

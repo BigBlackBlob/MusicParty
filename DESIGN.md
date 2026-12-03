@@ -1,6 +1,6 @@
 ---
 version: "alpha"
-name: "MusicParty Desktop"
+name: "Linkle Desktop"
 description: "A dark, restrained, album-art-driven desktop control console for a shared multiplayer music room."
 colors:
   primary: "#D3C2F3"
@@ -225,19 +225,19 @@ components:
     shadow: "{shadows.toast}"
 ---
 
-# MusicParty Desktop Design System
+# Linkle Desktop Design System
 
-This document defines the desktop web visual system for MusicParty. It is intentionally scoped to the desktop experience only. The desktop product should feel like a shared music room control console: calm enough to stay open for hours, precise enough to manage a live queue, and atmospheric enough that the current song feels emotionally present.
+This document defines the desktop web visual system for Linkle. It is intentionally scoped to the desktop experience only. The desktop product should feel like a shared music room control console: calm enough to stay open for hours, precise enough to manage a live queue, and atmospheric enough that the current song feels emotionally present.
 
 ## Design Intent
 
-MusicParty is a multiplayer music room, not a personal streaming app. The interface should support three simultaneous desktop behaviors: watching the current track, managing the queue, and quickly searching or chatting without losing context. The design should feel like a professional audio control surface softened by album-art atmosphere.
+Linkle is a multiplayer music room, not a personal streaming app. The interface should support three simultaneous desktop behaviors: watching the current track, managing the queue, and quickly searching or chatting without losing context. The design should feel like a professional audio control surface softened by album-art atmosphere.
 
 The existing visual identity is dark, minimal, immersive, and cover-driven. Preserve that direction. The redesign should refine it into a more stable desktop system with stronger layout discipline, clearer hierarchy, and less incidental UI noise.
 
 ## Physical Scene
 
-The primary scene is a group of friends in a late-night remote room. The browser window is open on a laptop, desktop monitor, or shared screen. Ambient light is low, users are chatting or doing other things, and MusicParty sits in the background as a synchronized room object. The UI should not shout for attention; it should quietly expose control when needed.
+The primary scene is a group of friends in a late-night remote room. The browser window is open on a laptop, desktop monitor, or shared screen. Ambient light is low, users are chatting or doing other things, and Linkle sits in the background as a synchronized room object. The UI should not shout for attention; it should quietly expose control when needed.
 
 ## Color Strategy
 

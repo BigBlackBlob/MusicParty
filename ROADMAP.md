@@ -1,4 +1,4 @@
-# MusicParty engineering roadmap
+# Linkle engineering roadmap
 
 This roadmap tracks reliability work. It deliberately avoids unconfirmed product features and dates.
 

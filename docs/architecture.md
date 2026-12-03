@@ -1,6 +1,6 @@
-# MusicParty architecture
+# Linkle architecture
 
-MusicParty is a Go modular monolith serving a Vue 3 application. Go is the sole runtime and contract owner.
+Linkle is a Go modular monolith serving a Vue 3 application. Go is the sole runtime and contract owner.
 
 ## Runtime boundaries
 

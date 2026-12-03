@@ -1,6 +1,6 @@
-# MusicParty web frontend
+# Linkle web frontend
 
-This Vue 3 application supports the MusicParty Go backend only. HTTP and WebSocket boundaries are generated from the Go-owned contracts under `src/contracts/generated/`.
+This Vue 3 application supports the Linkle Go backend only. HTTP and WebSocket boundaries are generated from the Go-owned contracts under `src/contracts/generated/`.
 
 ## Toolchain
 

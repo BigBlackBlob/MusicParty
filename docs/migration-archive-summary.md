@@ -1,6 +1,6 @@
 # Java to Go migration archive summary
 
-MusicParty completed its production transition from the Java backend to the Go modular monolith. Go is now the only supported runtime and owns HTTP, WebSocket, configuration and future SQLite migrations.
+Linkle completed its production transition from the Java backend to the Go modular monolith. Go is now the only supported runtime and owns HTTP, WebSocket, configuration and future SQLite migrations.
 
 The migration established these durable conclusions:
 

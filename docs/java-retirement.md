@@ -1,6 +1,6 @@
 # Java backend retirement
 
-The Java/Spring backend stopped being an active MusicParty runtime when the Go-only source and delivery pipeline landed on `NRT-Base`.
+The Java/Spring backend stopped being an active Linkle runtime when the Go-only source and delivery pipeline landed on `NRT-Base`.
 
 - Go owns HTTP, WebSocket, configuration and SQLite evolution.
 - Maven, Java sources, Java tests, launchers and Java image workflows are absent from the active branch.

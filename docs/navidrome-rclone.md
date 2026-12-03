@@ -1,10 +1,10 @@
 # Navidrome + Rclone optional deployment
 
-This module adds a private Navidrome library to MusicParty without changing the default deployment. Navidrome is used by the web and mobile browser player.
+This module adds a private Navidrome library to Linkle without changing the default deployment. Navidrome is used by the web and mobile browser player.
 
 ## Start
 
-Create `.env.navidrome` from `.env.navidrome.example`, then set the Navidrome account and MusicParty username whitelist.
+Create `.env.navidrome` from `.env.navidrome.example`, then set the Navidrome account and Linkle username whitelist.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.navidrome.yml --env-file .env.navidrome up -d
@@ -34,7 +34,7 @@ the authoritative management boundary.
 
 Rules:
 
-- Only non-guest MusicParty users can use Navidrome.
+- Only non-guest Linkle users can use Navidrome.
 - Account names are trimmed and matched case-insensitively.
 - An empty allowlist means no regular user can use Navidrome, even when the source is enabled.
 - The admin password does not grant Navidrome access.
@@ -60,8 +60,8 @@ controlled the credentials.
 
 This integration is intentionally lightweight:
 
-- MusicParty persistent account names may be used as an additional allowlist; authentication still comes from the HttpOnly MusicParty session.
-- Navidrome stream proxy requests require the MusicParty user token.
+- Linkle persistent account names may be used as an additional allowlist; authentication still comes from the HttpOnly Linkle session.
+- Navidrome stream proxy requests require the Linkle user token.
 - Navidrome cover proxy requests are not token-checked in this version. They do not expose Subsonic credentials, but cover art should not be treated as strongly private.
 
 ## VPS checks
@@ -70,13 +70,13 @@ This integration is intentionally lightweight:
 ls -l /dev/fuse
 free -h
 df -h
-dd if=/dev/zero of=/tmp/musicparty-io-test bs=1M count=100 conv=fdatasync
-rm -f /tmp/musicparty-io-test
+dd if=/dev/zero of=/tmp/linkle-io-test bs=1M count=100 conv=fdatasync
+rm -f /tmp/linkle-io-test
 ```
 
 ## Verify
 
-Open the room in a browser, set your MusicParty username to a whitelisted name, then check:
+Open the room in a browser, set your Linkle username to a whitelisted name, then check:
 
 ```bash
 curl --cookie /path/to/non-production-session-cookie http://127.0.0.1:8848/api/platforms
@@ -84,7 +84,7 @@ curl --cookie /path/to/non-production-session-cookie http://127.0.0.1:8848/api/p
 
 Authorized members should see `navidrome` in the platform list. Unauthorized users and guests should not.
 
-Navidrome audio URLs exposed to the browser should use MusicParty paths like `/api/navidrome/stream/...`; Navidrome `/rest/stream.view` URLs and Navidrome credentials should never be sent to the browser.
+Navidrome audio URLs exposed to the browser should use Linkle paths like `/api/navidrome/stream/...`; Navidrome `/rest/stream.view` URLs and Navidrome credentials should never be sent to the browser.
 
 ## Local development on Windows
 
@@ -94,7 +94,7 @@ For day-to-day debugging with the Windows-native Navidrome service, keep credent
 cp .env.local.example .env.local
 ```
 
-Edit `.env.local`, then start MusicParty from Git Bash:
+Edit `.env.local`, then start Linkle from Git Bash:
 
 ```bash
 ./start-dev.sh --navidrome-local
@@ -102,4 +102,4 @@ Edit `.env.local`, then start MusicParty from Git Bash:
 
 The script reads `.env.local` automatically and points Navidrome to `http://127.0.0.1:4533`. Verify the source through the administrator settings after startup. Use `--env-file <path>` for a different local profile.
 
-In this version, stream proxy requests require the MusicParty user token, while cover proxy requests are intentionally not token-checked. This is part of the lightweight trusted-room model and should not be treated as strong access control.
+In this version, stream proxy requests require the Linkle user token, while cover proxy requests are intentionally not token-checked. This is part of the lightweight trusted-room model and should not be treated as strong access control.

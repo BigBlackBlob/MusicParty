@@ -1,6 +1,6 @@
 # SQLite compatibility contract
 
-This directory preserves the database shapes that existed when Go became MusicParty's sole schema owner.
+This directory preserves the database shapes that existed when Go became Linkle's sole schema owner.
 
 - `schema.sql` is the deterministic executable frozen schema.
 - `schema.json` describes tables, indexes, columns and foreign keys.

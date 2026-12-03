@@ -1,6 +1,6 @@
-# Contributing to MusicParty
+# Contributing to Linkle
 
-MusicParty is a Go-only backend with a Vue 3 frontend. Prefer small, typed changes and keep runtime data, credentials and generated binaries out of Git.
+Linkle is a Go-only backend with a Vue 3 frontend. Prefer small, typed changes and keep runtime data, credentials and generated binaries out of Git.
 
 ## Toolchain
 

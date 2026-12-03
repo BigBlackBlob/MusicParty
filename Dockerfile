@@ -16,7 +16,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o
 
 FROM alpine:3.23
 
-ARG OCI_SOURCE="https://github.com/BigBlackBlob/MusicParty"
+ARG OCI_SOURCE="https://github.com/BigBlackBlob/Linkle"
 ARG OCI_REVISION="unknown"
 ARG OCI_CREATED="unknown"
 ARG OCI_VERSION="dev"

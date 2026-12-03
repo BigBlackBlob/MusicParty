@@ -1,6 +1,6 @@
-# MusicParty Go backend
+# Linkle Go backend
 
-`backend-go/` is the only supported MusicParty backend. It is a Go modular monolith built around Chi, typed domain services, a serialized SQLite writer, room-scoped realtime runtimes, media proxies and the bundled Vue frontend.
+`backend-go/` is the only supported Linkle backend. It is a Go modular monolith built around Chi, typed domain services, a serialized SQLite writer, room-scoped realtime runtimes, media proxies and the bundled Vue frontend.
 
 ## Local verification
 

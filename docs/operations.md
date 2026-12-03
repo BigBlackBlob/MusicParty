@@ -1,4 +1,4 @@
-# MusicParty operations
+# Linkle operations
 
 This runbook covers the supported Go-only Docker deployment. Production must use an immutable image digest, never a moving tag.
 

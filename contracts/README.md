@@ -1,4 +1,4 @@
-# MusicParty contracts
+# Linkle contracts
 
 Go is the sole owner of active HTTP, WebSocket, environment and SQLite contracts.
 

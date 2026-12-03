@@ -29,7 +29,7 @@ build/
 /.claude/
 /.superpowers/
 
-### MusicParty runtime/package artifacts ###
+### Linkle runtime/package artifacts ###
 /data/
 /cached_media/
 /packaging/
